@@ -1,18 +1,59 @@
-# Fermata Rust 0.1.0 · Windows x64 试用版
+# Fermata 2.0.0 · Windows x64
 
-退出旧版，先调低系统音量，再运行 Fermata.exe。程序直接进系统托盘，图标可能在隐藏区域。单击或右击图标打开中文菜单。首次启动会向默认输出播放 −60 dBFS 粉红噪声。实际听感取决于音量、增益和设备灵敏度。
+Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持唤醒。使用 Rust、Win32 和 WASAPI 共享模式。便携版面向 Windows 10 22H2 和 Windows 11 x64，无需 Python、WebView2 或管理员权限。
 
-- 在「输出设备」中选择目标音箱。固定设备按 WASAPI 端点 ID 匹配，断线后等待原设备。重新配对可能改变 ID，此时需要重新选择。选「跟随系统默认输出」时，切换到耳机也会跟随。
-- 约每 10 秒检查音频回调和默认设备，失败会重试。「立即重连」会解除暂停并重新打开音频流。「保活中」表示系统已接受播放请求，不能确认硬件是否仍然清醒。
-- 设置自动保存在 %APPDATA%\FermataRust\settings.json，包括暂停状态。与原版配置独立。退出后可直接删除程序和该目录。
-- 此版未签名。仅提供中文托盘菜单，未移植原设置窗口、登录启动、正弦波和定时脉冲。
+[English quick start](#english-quick-start) · [验证记录](#验证记录) · [从源码构建](#从源码构建)
 
-## 构建
+## 快速使用
 
-在 Windows x64 的 Visual Studio 开发者命令行中，安装 Windows SDK 和稳定版 Rust MSVC，在 native 目录执行 cargo build --release --locked。保留上级目录的 assets/icon.ico。cargo test --locked 可在 Linux 检查信号。
+1. 退出旧版。如果旧版启用了登录启动，先在旧版关闭该选项。将压缩包解压到固定目录。
+2. 先调低系统音量，再运行 Fermata.exe。首次启动会在默认输出发送 −60 dBFS 粉红噪声。实际听感取决于设备和音量，耳机尤其需要注意。
+3. 打开「音频 → 输出设备」，选择目标音箱。选择具体设备后，断开时会等待该端点，重新配对后可能需要重新选择。选择「跟随系统默认输出」时，系统切到耳机也会跟随。
+4. 设置即时生效并自动保存。单击托盘图标打开窗口，右击可暂停、继续、重连或退出。默认关闭窗口或按 Esc 隐藏到托盘，再次运行会唤回已有窗口。支持 Tab、方向键和回车。启动参数 --minimized 可直接进托盘。
 
-## 验证建议
+![深色模式音频页](screenshots/audio.png)
 
-1. 将固定音箱断开 30 秒，确认没有改播到其他输出。再连接并观察状态，测试暂停、退出、重启和系统睡眠恢复。
-2. 以 Stanmore II 为例，先退出程序，在无其他声音时测待机基线。再运行默认配置，停止其他音频至少 45 分钟，检查音箱指示灯和首次播放是否正常。
-3. 在同一台机器、同一设备上分别运行旧版与新版，稳定后记录 5 分钟的进程树总工作集和 CPU 时间增量。不要用 EXE 大小估算内存占用。
+上图来自 Wine 虚拟音频设备。截图中的 CPU、内存读数仅代表当时的测试环境。
+
+## 音频与脉冲
+
+- 推荐从默认设置开始。若设备仍会待机，可小幅提高电平，每次观察超过设备待机时间。数值越接近 0，信号越强。粉红噪声、白噪声和正弦波的电平按 RMS 计算。采样率跟随设备。正弦频率必须小于采样率的一半，蓝牙编码可能产生可听啸声。
+- 「自动淡出」只读取输出端点的峰值，不录音。超过阈值时，保活信号用约 20 ms 淡出，连续 3 秒低于阈值后淡入。阈值至少为 0.032，随底噪和脉冲强度上调。很轻的内容可能无法触发。驱动不支持峰值检测时，界面提示并持续保活。
+- 脉冲默认关闭。仅在常规信号无效时尝试，默认每 120 秒发送一次 90 Hz、350 ms、峰值 −32 dBFS 的脉冲。脉冲可能听得见。调整前先降低音量。
+- 默认输出和各固定设备各有一份信号、脉冲和淡出设置。跟随默认输出时共用一份配置。暂停状态跨重启保留。
+
+[脉冲页](screenshots/pulse.png) · [偏好设置](screenshots/prefs.png) · [诊断页](screenshots/stats.png)
+
+## 设置和排查
+
+「诊断」显示连接详情、连续播放时长和重试间隔。状态「保活中」表示音频流已启动，软件无法确认音箱电源状态。每约 3 秒检查默认端点切换。断线或音频流停滞会重新连接，失败后默认等待 10 秒再试。休眠恢复时会按暂停状态重新初始化。CPU 以一个逻辑核心为 100%，内存为当前进程工作集。隐藏窗口后停止刷新资源读数。
+
+配置位于 %APPDATA%\FermataRust\settings.json。兼容 Rust 0.1 的设备、信号、电平和暂停设置。Python 1.x 的配置和启动项保持独立，需手动重选设备。配置损坏时关闭程序并重命名该文件以重置。登录启动使用当前用户 Run 键中的 FermataRust 项，默认关闭。移动或删除程序前先关闭登录启动。卸载时退出并删除程序目录，可自行保留配置。
+
+## 验证记录
+
+本次 x64 GNU 发行构建在 Linux 交叉编译。8 项单元测试在 Linux 和 Wine 下通过。Wine 下还通过了 Windows 窗口集成测试，并使用虚拟输出验证 48 kHz 播放、设备切换、配置保存、托盘与登录启动项的写入和移除。未进行数字签名。
+
+Windows 真机仍需验证以下行为。
+
+- 在真实设备上测量无信号待机时间。以 Stanmore II 为例，关闭其他音频，使用默认配置至少观察 45 分钟，再检查首次播放是否正常。
+- 固定音箱后断开 30 秒，检查其他输出没有接替，重新连接、休眠恢复并检查暂停状态。另测切换默认设备。
+- 在支持音量检测的设备上播放音乐和停止，检查自动淡出与恢复。验证真实登录启动和高 DPI 显示。
+- 在同一台机器分别运行新旧版本，稳定后记录 5 分钟的进程树总工作集与 CPU 时间。文件体积不能代表内存占用。
+
+## 从源码构建
+
+在安装了 Rust stable MSVC、Visual Studio C++ 工具和 Windows SDK 的 x64 Native Tools 命令行内，进入 native 目录。保留上级目录 assets/icon.ico。
+
+```powershell
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --release --locked
+```
+
+输出位于 target/release/fermata.exe。退出所有 Fermata 实例后，在交互式 Windows 会话运行 `cargo test --locked --test windows -- --ignored` 测试窗口和托盘。集成测试使用临时配置并以暂停状态启动。
+
+## English quick start
+
+Extract the archive to a permanent folder, exit the previous version, lower your output volume and run Fermata.exe. The first launch plays pink noise at −60 dBFS on the default endpoint. Pin a speaker in Audio to avoid following a switch to headphones. Sine tones and periodic pulses can be audible. Fade out uses the output peak meter and falls back to continuous playback if unavailable. Left-click the tray icon to open settings, right-click for quick actions. Disable start at sign-in before moving or deleting the executable. Settings live in %APPDATA%\FermataRust. This unsigned x64 build was tested under Wine with a virtual output. Physical Bluetooth standby and native Windows performance remain unverified.

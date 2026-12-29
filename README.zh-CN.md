@@ -1,5 +1,7 @@
 # Fermata
 
+**[Fermata 2.0 Windows x64](native/README.md)** 已使用 Rust 重写。下文记录旧版 Python 应用。
+
 用你听不见的信号，让音频设备不进入待机。
 
 [English](README.md) · **简体中文**

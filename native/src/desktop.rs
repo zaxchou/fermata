@@ -1,361 +1,788 @@
-use cpal::{traits::*, Device, SampleFormat, Stream};
-use serde_json::json;
+mod panel;
+use crate::{
+    audio::{self, Engine, State},
+    config::{Config, Wave},
+};
+use panel::{ACT, HEIGHT, VIEW, WIDTH};
 use std::{
-    fs,
-    mem::zeroed,
+    mem::{size_of, zeroed},
     path::PathBuf,
     ptr::{null, null_mut},
-    sync::{
-        atomic::{AtomicU32, Ordering},
-        Arc,
-    },
+    time::Instant,
 };
 use windows_sys::Win32::{
     Foundation::*,
-    System::{LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
-    UI::{Shell::*, WindowsAndMessaging::*},
+    Globalization::GetUserDefaultUILanguage,
+    Graphics::{Dwm::DwmSetWindowAttribute, Gdi::*},
+    System::{LibraryLoader::GetModuleHandleW, ProcessStatus::*, Registry::*, Threading::*},
+    UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
 };
-
 const TRAY: u32 = WM_APP + 1;
-const LEVELS: [i32; 6] = [-90, -80, -70, -60, -50, -40];
+const READD: u32 = WM_APP + 2;
+const SHOW: u32 = WM_APP + 3;
+const POWER: u32 = WM_APP + 4;
+const MENU: u32 = WM_APP + 5;
+const CLOSE: u32 = WM_APP + 6;
+const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 fn wide(v: &str) -> Vec<u16> {
     v.encode_utf16().chain([0]).collect()
 }
-fn path() -> PathBuf {
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("FermataRust/settings.json")
-}
-struct App {
-    target: String,
-    label: String,
-    db: i32,
-    white: bool,
-    paused: bool,
-    stream: Option<Stream>,
-    active: String,
-    status: String,
-    ticks: Arc<AtomicU32>,
-    last: u32,
-}
-fn devices() -> Vec<(String, String, Device)> {
-    cpal::default_host()
-        .output_devices()
-        .into_iter()
-        .flatten()
-        .filter_map(|d| {
-            Some((
-                d.id().ok()?.to_string(),
-                d.description().ok()?.name().to_owned(),
-                d,
-            ))
-        })
-        .collect()
-}
-impl App {
-    fn load() -> Self {
-        let v = serde_json::from_slice::<serde_json::Value>(&fs::read(path()).unwrap_or_default())
-            .unwrap_or_default();
-        Self {
-            target: v["device"].as_str().unwrap_or_default().into(),
-            label: v["name"].as_str().unwrap_or_default().into(),
-            db: LEVELS
-                .into_iter()
-                .find(|&n| Some(n as i64) == v["db"].as_i64())
-                .unwrap_or(-60),
-            white: v["white"] == true,
-            paused: v["paused"] == true,
-            stream: None,
-            active: String::new(),
-            status: String::new(),
-            ticks: Arc::default(),
-            last: 0,
-        }
-    }
-    fn save(&self) -> std::io::Result<()> {
-        let p = path();
-        fs::create_dir_all(p.parent().unwrap())?;
-        let tmp = p.with_extension("tmp");
-        fs::write(&tmp,json!({"device":self.target,"name":self.label,"db":self.db,"white":self.white,"paused":self.paused}).to_string())?;
-        fs::rename(tmp, p)
-    }
-    fn refresh(&mut self) {
-        if self.paused {
-            self.stream = None;
-            self.status = "已暂停".into();
-            return;
-        }
-        // A healthy pinned stream needs no endpoint enumeration.
-        let tick = self.ticks.load(Ordering::Relaxed);
-        let healthy = self.stream.is_some() && tick != self.last && tick != 0;
-        if healthy && !self.target.is_empty() {
-            self.last = tick;
-            return;
-        }
-        let current = if self.target.is_empty() {
-            cpal::default_host().default_output_device().and_then(|d| {
-                Some((
-                    d.id().ok()?.to_string(),
-                    d.description().ok()?.name().to_string(),
-                    d,
-                ))
-            })
-        } else {
-            devices().into_iter().find(|d| d.0 == self.target)
-        };
-        let Some((id, name, d)) = current else {
-            self.stream = None;
-            self.status = format!(
-                "等待连接 · {}",
-                if self.target.is_empty() {
-                    "默认设备"
-                } else {
-                    &self.label
-                }
-            );
-            return;
-        };
-        if healthy && self.active == id {
-            self.last = tick;
-            return;
-        }
-        self.stream = None;
-        self.last = 0;
-        self.ticks = Arc::default();
-        self.status = match self.open(d) {
-            Ok((s, rate)) => {
-                self.stream = Some(s);
-                self.active = id;
-                format!("保活中 · {name} · {rate} Hz")
-            }
-            Err(e) => format!("等待重试 · {e}"),
-        };
-    }
-    fn open(&self, d: Device) -> Result<(Stream, u32), Box<dyn std::error::Error>> {
-        let format = d.default_output_config()?;
-        let config = format.config();
-        let ch = config.channels as usize;
-        let rate = config.sample_rate;
-        if ch == 0 || rate < 8000 {
-            return Err("无效的音频格式".into());
-        }
-        let samples = super::signal::noise(rate, self.db, self.white);
-        let mut pos = 0;
-        let ticks = self.ticks.clone();
-        let errors = ticks.clone();
-        macro_rules! build {
-            ($t:ty) => {
-                d.build_output_stream(
-                    &config,
-                    move |out: &mut [$t], _| {
-                        for frame in out.chunks_mut(ch) {
-                            frame.fill(<$t as cpal::FromSample<f32>>::from_sample_(samples[pos]));
-                            pos = (pos + 1) % samples.len();
-                        }
-                        ticks.fetch_add(1, Ordering::Relaxed);
-                    },
-                    move |_| errors.store(0, Ordering::Relaxed),
-                    None,
-                )?
-            };
-        }
-        let s = match format.sample_format() {
-            SampleFormat::F32 => build!(f32),
-            SampleFormat::I16 => build!(i16),
-            SampleFormat::I32 => build!(i32),
-            _ => return Err("不支持的音频格式".into()),
-        };
-        s.play()?;
-        Ok((s, rate))
-    }
-    unsafe fn menu(&mut self, h: HWND) -> bool {
-        let menu = CreatePopupMenu();
-        let outputs = CreatePopupMenu();
-        let list = devices();
-        item(outputs, 100, "跟随系统默认输出", self.target.is_empty());
-        for (i, (id, name, _)) in list.iter().enumerate() {
-            item(outputs, 101 + i, name, *id == self.target);
-        }
-        item(menu, 0, &self.status, false);
-        item(
-            menu,
-            1,
-            if self.paused {
-                "继续保活"
-            } else {
-                "暂停保活"
-            },
-            false,
-        );
-        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        AppendMenuW(menu, MF_POPUP, outputs as usize, wide("输出设备").as_ptr());
-        item(menu, 2, "粉红噪声", !self.white);
-        item(menu, 3, "白噪声", self.white);
-        let levels = CreatePopupMenu();
-        for (i, n) in LEVELS.iter().enumerate() {
-            item(levels, 10 + i, &format!("{n} dBFS"), *n == self.db)
-        }
-        AppendMenuW(
-            menu,
-            MF_POPUP,
-            levels as usize,
-            wide(&format!("电平    {} dBFS", self.db)).as_ptr(),
-        );
-        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        item(menu, 4, "立即重连", false);
-        item(menu, 5, "退出 Fermata", false);
-        let mut p = zeroed();
-        GetCursorPos(&mut p);
-        SetForegroundWindow(h);
-        let id = TrackPopupMenu(
-            menu,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON,
-            p.x,
-            p.y,
-            0,
-            h,
-            null(),
-        ) as usize;
-        PostMessageW(h, WM_NULL, 0, 0);
-        DestroyMenu(menu);
-        match id {
-            1 => self.paused = !self.paused,
-            2 | 3 => self.white = id == 3,
-            4 => self.paused = false,
-            5 => return false,
-            10..=15 => self.db = LEVELS[id - 10],
-            100 => {
-                self.target.clear();
-                self.label.clear()
-            }
-            101.. => {
-                if let Some((id, name, _)) = list.get(id - 101) {
-                    self.target = id.clone();
-                    self.label = name.clone()
-                }
-            }
-            _ => return true,
-        }
-        self.stream = None;
-        self.refresh();
-        if self.save().is_err() {
-            alert("无法保存设置，本次更改仅在当前运行期间生效。")
-        }
-        true
-    }
-}
-unsafe fn item(m: HMENU, id: usize, label: &str, checked: bool) {
-    let flags = if id == 0 {
-        MF_GRAYED
-    } else if checked {
-        MF_CHECKED
-    } else {
-        0
-    };
-    AppendMenuW(m, flags, id, wide(&label.replace('&', "&&")).as_ptr());
-}
-unsafe fn alert(msg: &str) {
-    MessageBoxW(
+unsafe fn login() -> bool {
+    let mut len = 0;
+    RegGetValueW(
+        HKEY_CURRENT_USER,
+        wide(RUN).as_ptr(),
+        wide("FermataRust").as_ptr(),
+        RRF_RT_REG_SZ,
         null_mut(),
+        null_mut(),
+        &mut len,
+    ) == 0
+}
+unsafe fn toggle_login() -> bool {
+    let key = wide(RUN);
+    let val = wide("FermataRust");
+    if login() {
+        return RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), val.as_ptr()) == 0;
+    }
+    let Ok(path) = std::env::current_exe() else {
+        return false;
+    };
+    let Some(s) = path.to_str() else { return false };
+    let cmd = wide(&format!("\"{s}\""));
+    cmd.len() <= 260
+        && RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            val.as_ptr(),
+            REG_SZ,
+            cmd.as_ptr().cast(),
+            (cmd.len() * 2) as u32,
+        ) == 0
+}
+unsafe fn alert(h: HWND, msg: &str) {
+    MessageBoxW(
+        h,
         wide(msg).as_ptr(),
         wide("Fermata").as_ptr(),
         MB_ICONINFORMATION,
     );
 }
-unsafe extern "system" fn proc(h: HWND, msg: u32, w: usize, l: isize) -> isize {
-    if msg == TRAY {
-        if matches!(l as u32, WM_LBUTTONUP | WM_RBUTTONUP) {
-            PostMessageW(h, WM_APP + 2, 0, 0);
+struct App {
+    c: Config,
+    path: PathBuf,
+    state: State,
+    engine: Engine,
+    tab: usize,
+    suspended: bool,
+    login: bool,
+    sample: (Instant, u64),
+    stats: String,
+}
+impl App {
+    fn status(&self) -> (&str, String) {
+        let c = &self.c;
+        match &self.state {
+            State::Playing(n, rate, _, quiet, _) => (
+                if *quiet {
+                    c.text("有声，暂缓保活", "Other audio active")
+                } else {
+                    c.text("保活中", "Active")
+                },
+                format!("{n}  ·  {rate} Hz"),
+            ),
+            State::Starting => (c.text("正在连接", "Connecting"), self.target()),
+            State::Paused => (c.text("已暂停", "Paused"), self.target()),
+            State::Waiting(_) => (
+                c.text("等待设备", "Waiting for output"),
+                format!("{}  ·  {} s", self.target(), c.delay()),
+            ),
         }
-        return 0;
     }
-    if msg == WM_DESTROY {
-        PostQuitMessage(0);
-        return 0;
+    fn target(&self) -> String {
+        if self.c.device.is_empty() {
+            self.c.text("跟随系统默认输出", "System default").into()
+        } else {
+            self.c.name.clone()
+        }
     }
-    DefWindowProcW(h, msg, w, l)
+    unsafe fn measure(&mut self) {
+        let mut mem: PROCESS_MEMORY_COUNTERS = zeroed();
+        let h = GetCurrentProcess();
+        let (mut c, mut e, mut k, mut u) = (zeroed(), zeroed(), zeroed(), zeroed());
+        if K32GetProcessMemoryInfo(h, &mut mem, size_of::<PROCESS_MEMORY_COUNTERS>() as u32) == 0
+            || GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) == 0
+        {
+            return;
+        }
+        let t = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) + f.dwLowDateTime as u64;
+        let ticks = t(k) + t(u);
+        let cpu = if self.sample.1 == 0 {
+            "—".into()
+        } else {
+            format!(
+                "{:.2}%",
+                ticks.saturating_sub(self.sample.1) as f64
+                    / 100000.
+                    / self.sample.0.elapsed().as_secs_f64().max(0.001)
+            )
+        };
+        self.sample = (Instant::now(), ticks);
+        self.stats = format!(
+            "CPU  {cpu}     ·     {:.1} MiB     ·     WASAPI",
+            mem.WorkingSetSize as f64 / 1048576.
+        );
+    }
+    fn update(&self) {
+        let c = &self.c;
+        let p = c.profile();
+        let tr = |z, e| c.text(z, e);
+        let on = |b| {
+            if b {
+                tr("开启", "On")
+            } else {
+                tr("关闭", "Off")
+            }
+        };
+        let wave = match p.wave {
+            Wave::Pink => tr("粉红噪声", "Pink noise"),
+            Wave::White => tr("白噪声", "White noise"),
+            Wave::Sine => tr("正弦波", "Sine wave"),
+        };
+        let (title, detail) = self.status();
+        let pause = if c.paused {
+            tr("继续", "Resume")
+        } else {
+            tr("暂停", "Pause")
+        };
+        let mut rows = vec![];
+        let mut row = |id, label: &str, value: String| rows.push((id, label.to_string(), value));
+        match self.tab {
+            0 => {
+                row(10, tr("输出设备", "Output device"), self.target());
+                row(11, tr("保活信号", "Signal"), wave.into());
+                row(12, tr("信号电平", "Level"), format!("{} dBFS", p.db));
+                if p.wave == Wave::Sine {
+                    row(13, tr("正弦频率", "Frequency"), format!("{} Hz", p.hz))
+                } else {
+                    row(0, tr("频带", "Frequency band"), "30 Hz – 18 kHz".into())
+                }
+                row(
+                    15,
+                    tr("检测到其他声音时", "When audio plays"),
+                    if p.adaptive && matches!(self.state, State::Playing(_, _, _, _, true)) {
+                        tr("不支持检测，持续保活", "Meter unavailable · continuous")
+                    } else if p.adaptive {
+                        tr("自动淡出", "Fade out")
+                    } else {
+                        tr("持续保活", "Keep playing")
+                    }
+                    .into(),
+                );
+            }
+            1 => {
+                row(20, tr("定时脉冲", "Periodic pulse"), on(p.pulse).into());
+                row(21, tr("脉冲间隔", "Interval"), format!("{} s", p.interval));
+                row(
+                    22,
+                    tr("持续时间", "Duration"),
+                    format!("{} ms", p.duration_ms),
+                );
+                row(
+                    23,
+                    tr("脉冲频率", "Frequency"),
+                    format!("{} Hz", p.pulse_hz),
+                );
+                row(
+                    24,
+                    tr("峰值电平", "Peak level"),
+                    format!("{} dBFS", p.pulse_db),
+                );
+            }
+            2 => {
+                row(
+                    30,
+                    tr("登录时自动启动", "Start at sign-in"),
+                    on(self.login).into(),
+                );
+                row(
+                    31,
+                    tr("启动时隐藏窗口", "Start in tray"),
+                    on(c.hidden).into(),
+                );
+                row(
+                    32,
+                    tr("关闭窗口时", "On window close"),
+                    if c.quit_on_close {
+                        tr("退出应用", "Quit")
+                    } else {
+                        tr("隐藏到托盘", "Hide in tray")
+                    }
+                    .into(),
+                );
+                row(33, tr("深色模式", "Dark mode"), on(c.dark).into());
+                row(34, "语言  /  Language", tr("简体中文", "English").into());
+            }
+            _ => {
+                let elapsed = if let State::Playing(_, _, start, _, _) = self.state {
+                    let s = start.elapsed().as_secs();
+                    format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+                } else {
+                    "—".into()
+                };
+                row(0, tr("连续播放", "Stream uptime"), elapsed);
+                row(
+                    14,
+                    tr("重试间隔", "Retry interval"),
+                    format!("{} s", c.delay()),
+                );
+                row(40, tr("连接详情", "Connection details"), title.into());
+                row(
+                    41,
+                    tr("音频服务", "Audio stream"),
+                    tr("立即重连", "Reconnect").into(),
+                );
+                row(
+                    42,
+                    tr("当前设备配置", "Current profile"),
+                    tr("恢复默认", "Reset to defaults").into(),
+                );
+            }
+        }
+        VIEW.with_borrow_mut(|v| {
+            v.dark = c.dark;
+            v.english = c.english;
+            v.tab = self.tab;
+            v.title = title.into();
+            v.detail = detail;
+            v.active = matches!(self.state, State::Playing(..));
+            v.pause = pause.into();
+            v.rows = rows;
+            v.stats.clone_from(&self.stats);
+        });
+    }
+    unsafe fn act(&mut self, h: HWND, id: usize) -> bool {
+        let c = &mut self.c;
+        let p = c.profile();
+        let options = |items: &[&str], current: usize| -> Option<usize> {
+            let menu = CreatePopupMenu();
+            for (i, text) in items.iter().enumerate() {
+                AppendMenuW(
+                    menu,
+                    if i == current { MF_CHECKED } else { 0 },
+                    i + 1,
+                    wide(&text.replace('&', "&&")).as_ptr(),
+                );
+            }
+            let mut pt = panel::anchor(id);
+            let mut r = zeroed();
+            GetClientRect(h, &mut r);
+            pt.x = pt.x * r.right / WIDTH;
+            pt.y = pt.y * r.bottom / HEIGHT;
+            ClientToScreen(h, &mut pt);
+            let cmd = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_RIGHTALIGN,
+                pt.x,
+                pt.y,
+                0,
+                h,
+                null(),
+            ) as usize;
+            DestroyMenu(menu);
+            cmd.checked_sub(1)
+        };
+        let number = |values: &[i32], current: i32, unit: &str| {
+            let labels: Vec<_> = values.iter().map(|n| format!("{n} {unit}")).collect();
+            options(
+                &labels.iter().map(String::as_str).collect::<Vec<_>>(),
+                values
+                    .iter()
+                    .position(|&n| n == current)
+                    .unwrap_or(usize::MAX),
+            )
+            .map(|i| values[i])
+        };
+        macro_rules! pick {
+            ($v:expr) => {
+                match $v {
+                    Some(x) => x,
+                    None => return true,
+                }
+            };
+        }
+        let confirm = |msg: &str| {
+            MessageBoxW(
+                h,
+                wide(msg).as_ptr(),
+                wide("Fermata").as_ptr(),
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+            ) == IDYES
+        };
+        match id {
+            1..=4 => {
+                self.tab = id - 1;
+                return true;
+            }
+            5 => c.paused = !c.paused,
+            6 => return false,
+            10 => {
+                let Ok(list) = audio::devices() else {
+                    alert(h, c.text("无法读取输出设备", "Cannot list audio devices"));
+                    return true;
+                };
+                let mut labels = vec![c.text("跟随系统默认输出", "System default")];
+                labels.extend(list.iter().map(|a| a.1.as_str()));
+                let i = pick!(options(
+                    &labels,
+                    if c.device.is_empty() {
+                        0
+                    } else {
+                        list.iter()
+                            .position(|a| a.0 == c.device)
+                            .map_or(usize::MAX, |i| i + 1)
+                    }
+                ));
+                if i == 0 {
+                    c.device.clear();
+                    c.name.clear()
+                } else {
+                    (c.device, c.name) = list[i - 1].clone()
+                }
+            }
+            11 => {
+                let i = pick!(options(
+                    &[
+                        c.text("粉红噪声", "Pink noise"),
+                        c.text("白噪声", "White noise"),
+                        c.text("正弦波", "Sine wave")
+                    ],
+                    p.wave.clone() as usize
+                ));
+                if i==2 && !confirm(c.text("正弦波可能产生可听啸声。请先调低音量。继续吗？","A sine wave can produce audible whistling. Lower the volume first. Continue?")){return true}
+                c.edit().wave = [Wave::Pink, Wave::White, Wave::Sine][i].clone()
+            }
+            12 => {
+                c.edit().db = pick!(number(
+                    &[-90, -80, -75, -70, -65, -60, -55, -50, -45, -40],
+                    p.db,
+                    "dBFS"
+                ))
+            }
+            13 => {
+                c.edit().hz = pick!(number(
+                    &[30, 60, 90, 440, 1000, 15000, 17000, 18000, 19000, 20000],
+                    p.hz as i32,
+                    "Hz"
+                )) as u32
+            }
+            15 => c.edit().adaptive = !p.adaptive,
+            14 => c.retry = pick!(number(&[3, 5, 10, 30, 60], c.delay() as i32, "s")) as u32,
+            20 => {
+                if !p.pulse
+                    && !confirm(c.text(
+                        "定时脉冲可能听得见，请先调低音量。开启吗？",
+                        "Pulses may be audible. Lower the volume first. Enable?",
+                    ))
+                {
+                    return true;
+                }
+                c.edit().pulse = !p.pulse
+            }
+            21 => {
+                c.edit().interval = pick!(number(
+                    &[10, 30, 60, 120, 180, 300, 600, 900],
+                    p.interval as i32,
+                    "s"
+                )) as u32
+            }
+            22 => {
+                c.edit().duration_ms = pick!(number(
+                    &[50, 100, 200, 350, 500, 1000, 2000, 3000],
+                    p.duration_ms as i32,
+                    "ms"
+                )) as u32
+            }
+            23 => {
+                c.edit().pulse_hz = pick!(number(
+                    &[30, 50, 70, 90, 120, 200, 300, 500],
+                    p.pulse_hz as i32,
+                    "Hz"
+                )) as u32
+            }
+            24 => {
+                c.edit().pulse_db = pick!(number(
+                    &[-70, -60, -50, -40, -36, -32, -28, -24, -20],
+                    p.pulse_db,
+                    "dBFS"
+                ))
+            }
+            30 => {
+                if !toggle_login() {
+                    alert(
+                        h,
+                        c.text("无法更新登录启动项", "Could not update the sign-in entry"),
+                    )
+                }
+                self.login = login();
+                return true;
+            }
+            31 => c.hidden = !c.hidden,
+            32 => c.quit_on_close = !c.quit_on_close,
+            33 => {
+                c.dark = !c.dark;
+                theme(h, c.dark)
+            }
+            34 => c.english = !c.english,
+            40 => {
+                alert(
+                    h,
+                    &match &self.state {
+                        State::Waiting(e) => format!("{}\n{e}", self.target()),
+                        _ => self.status().1,
+                    },
+                );
+                return true;
+            }
+            41 => c.paused = false,
+            42 => {
+                if !confirm(c.text(
+                    "重置当前设备的信号和脉冲设置？",
+                    "Reset signal and pulse settings for this output?",
+                )) {
+                    return true;
+                }
+                c.profiles.remove(&c.device);
+            }
+            _ => return true,
+        }
+        if !(30..=34).contains(&id) {
+            self.engine.apply(c, self.suspended);
+            self.state = if c.paused {
+                State::Paused
+            } else {
+                State::Starting
+            }
+        }
+        if c.save(&self.path).is_err() {
+            alert(
+                h,
+                c.text(
+                    "设置保存失败，更改仅在本次运行中生效。",
+                    "Changes could not be saved and apply only to this session.",
+                ),
+            )
+        }
+        true
+    }
+}
+unsafe fn theme(h: HWND, dark: bool) {
+    let enable = dark as i32;
+    DwmSetWindowAttribute(h, 20, (&enable as *const i32).cast(), 4);
+}
+use std::sync::atomic::{AtomicU32, Ordering};
+static RESTART: AtomicU32 = AtomicU32::new(0);
+unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
+    match m {
+        TRAY => {
+            match l as u32 {
+                WM_LBUTTONUP => {
+                    PostMessageW(h, SHOW, 0, 0);
+                }
+                WM_RBUTTONUP => {
+                    PostMessageW(h, MENU, 0, 0);
+                }
+                _ => (),
+            }
+            0
+        }
+        WM_PAINT => {
+            panel::paint(h);
+            0
+        }
+        WM_ERASEBKGND => 1,
+        WM_KEYDOWN => {
+            panel::key(h, w);
+            0
+        }
+        WM_MOUSEMOVE | WM_LBUTTONUP => {
+            let mut r = zeroed();
+            GetClientRect(h, &mut r);
+            let id = panel::hit(
+                (l as i16 as i32) * WIDTH / r.right.max(1),
+                ((l >> 16) as i16 as i32) * HEIGHT / r.bottom.max(1),
+            );
+            if m == WM_LBUTTONUP && id != 0 {
+                PostMessageW(h, ACT, id, 0);
+            }
+            VIEW.with_borrow_mut(|v| {
+                if v.hover != id {
+                    v.hover = id;
+                    InvalidateRect(h, null(), 0);
+                }
+            });
+            if id != 0 {
+                SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+            }
+            0
+        }
+        WM_CLOSE => {
+            PostMessageW(h, CLOSE, 0, 0);
+            0
+        }
+        WM_DESTROY => {
+            PostQuitMessage(0);
+            0
+        }
+        WM_POWERBROADCAST => {
+            if matches!(w, 4 | 7 | 18) {
+                PostMessageW(h, POWER, w, 0);
+            }
+            1
+        }
+        WM_DPICHANGED => {
+            let r = &*(l as *const RECT);
+            SetWindowPos(
+                h,
+                null_mut(),
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+            0
+        }
+        _ if m != 0 && m == RESTART.load(Ordering::Relaxed) => {
+            PostMessageW(h, READD, 0, 0);
+            0
+        }
+        _ => DefWindowProcW(h, m, w, l),
+    }
+}
+unsafe fn reveal(h: HWND) {
+    ShowWindow(h, SW_RESTORE);
+    SetForegroundWindow(h);
+    SetTimer(h, 1, 1000, None);
+}
+unsafe fn tray_menu(h: HWND, app: &App) {
+    let menu = CreatePopupMenu();
+    let c = &app.c;
+    let toggle = if c.paused {
+        c.text("继续保活", "Resume")
+    } else {
+        c.text("暂停保活", "Pause")
+    };
+    for (i, label) in [
+        (0, app.status().0),
+        (1, c.text("打开 Fermata", "Open Fermata")),
+        (5, toggle),
+        (41, c.text("立即重连", "Reconnect")),
+        (6, c.text("退出应用", "Quit Fermata")),
+    ] {
+        if i == 6 {
+            AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        }
+        AppendMenuW(
+            menu,
+            if i == 0 { MF_GRAYED } else { 0 },
+            i,
+            wide(label).as_ptr(),
+        );
+    }
+    let mut p = zeroed();
+    GetCursorPos(&mut p);
+    SetForegroundWindow(h);
+    let cmd = TrackPopupMenu(
+        menu,
+        TPM_RETURNCMD | TPM_RIGHTBUTTON,
+        p.x,
+        p.y,
+        0,
+        h,
+        null(),
+    ) as usize;
+    DestroyMenu(menu);
+    if cmd == 1 {
+        PostMessageW(h, SHOW, 0, 0);
+    } else if cmd > 0 {
+        PostMessageW(h, ACT, cmd, 0);
+    }
 }
 pub fn run() {
     unsafe {
+        let _com = audio::Com::init().ok();
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let name = wide("FermataRust");
         let mutex = CreateMutexW(null(), 0, wide("Local\\FermataRust").as_ptr());
-        if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
-            alert("Fermata 已在系统托盘运行。");
+        if mutex.is_null() {
+            alert(null_mut(), "Fermata could not initialize.");
             return;
         }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let existing = FindWindowW(name.as_ptr(), null());
+            if !existing.is_null() {
+                PostMessageW(existing, SHOW, 0, 0);
+            }
+            return;
+        }
+        let path = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+            .join("FermataRust/settings.json");
+        let english = GetUserDefaultUILanguage() & 1023 != 4;
+        let c = match Config::load(&path, english) {
+            Ok(c) => c,
+            Err(e) => {
+                let msg = if english {
+                    "Cannot read settings. Rename the file to reset."
+                } else {
+                    "无法读取配置。请重命名该文件以重置设置。"
+                };
+                alert(null_mut(), &format!("{msg}\n{}\n{e}", path.display()));
+                return;
+            }
+        };
         let instance = GetModuleHandleW(null());
-        let name = wide("FermataRust");
+        let icon = LoadIconW(instance, 1 as _);
         let wc = WNDCLASSW {
             hInstance: instance,
             lpszClassName: name.as_ptr(),
             lpfnWndProc: Some(proc),
+            hIcon: icon,
+            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
             ..zeroed()
         };
         RegisterClassW(&wc);
+        let dpi = GetDpiForSystem();
+        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: WIDTH * dpi as i32 / 96,
+            bottom: HEIGHT * dpi as i32 / 96,
+        };
+        AdjustWindowRectExForDpi(&mut rect, style, 0, 0, dpi);
+        let (w, ht) = (rect.right - rect.left, rect.bottom - rect.top);
         let h = CreateWindowExW(
             0,
             name.as_ptr(),
-            name.as_ptr(),
-            0,
-            0,
-            0,
-            0,
-            0,
+            wide("Fermata").as_ptr(),
+            style,
+            (GetSystemMetrics(SM_CXSCREEN) - w).max(0) / 2,
+            (GetSystemMetrics(SM_CYSCREEN) - ht).max(0) / 2,
+            w,
+            ht,
             null_mut(),
             null_mut(),
             instance,
             null(),
         );
         if h.is_null() {
-            alert("无法创建托盘窗口。");
+            alert(h, c.text("无法打开窗口", "Could not open window"));
             return;
         }
-        let mut icon = NOTIFYICONDATAW {
-            cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        theme(h, c.dark);
+        RESTART.store(
+            RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
+            Ordering::Relaxed,
+        );
+        let mut tray = NOTIFYICONDATAW {
+            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: h,
             uID: 1,
             uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
             uCallbackMessage: TRAY,
-            hIcon: LoadIconW(instance, 1 as _),
+            hIcon: icon,
             ..zeroed()
         };
-        let restart = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
-        let mut app = App::load();
-        app.refresh();
-        let mut action = NIM_ADD;
-        SetTimer(h, 1, 10000, None);
+        let mut app = App {
+            c,
+            path,
+            state: State::Starting,
+            engine: Engine::start(),
+            tab: 0,
+            suspended: false,
+            login: login(),
+            sample: (Instant::now(), 0),
+            stats: String::new(),
+        };
+        app.engine.apply(&app.c, false);
+        app.measure();
+        app.update();
+        let minimized = std::env::args_os().any(|a| a == "--minimized");
+        if !app.c.hidden && !minimized {
+            reveal(h)
+        } else {
+            SetTimer(h, 1, 5000, None);
+        }
         let mut msg = zeroed();
-        let mut previous = String::new();
+        let mut attached = false;
+        let mut prev = String::new();
         loop {
-            if action == NIM_ADD || previous != app.status {
-                previous.clone_from(&app.status);
-                icon.szTip = [0; 128];
-                for (a, b) in icon.szTip[..127]
-                    .iter_mut()
-                    .zip(format!("Fermata · {}", app.status).encode_utf16())
-                {
+            let (title, detail) = app.status();
+            let tip = format!("Fermata · {title} · {detail}");
+            if !attached || tip != prev {
+                tray.szTip = [0; 128];
+                for (a, b) in tray.szTip[..127].iter_mut().zip(tip.encode_utf16()) {
                     *a = b
                 }
-                if Shell_NotifyIconW(action, &icon) == 0 && action == NIM_ADD {
-                    alert("无法添加系统托盘图标。");
-                    break;
+                attached =
+                    Shell_NotifyIconW(if attached { NIM_MODIFY } else { NIM_ADD }, &tray) != 0;
+                if !attached && IsWindowVisible(h) == 0 {
+                    reveal(h)
                 }
+                prev = tip;
             }
             if GetMessageW(&mut msg, null_mut(), 0, 0) <= 0 {
                 break;
             }
-            action = NIM_MODIFY;
             match msg.message {
-                WM_TIMER => app.refresh(),
-                m if m == restart => action = NIM_ADD,
-                m if m == WM_APP + 2 => {
-                    if !app.menu(h) {
+                SHOW => {
+                    app.login = login();
+                    reveal(h)
+                }
+                MENU => tray_menu(h, &app),
+                READD => attached = false,
+                CLOSE => {
+                    if app.c.quit_on_close || !attached {
                         break;
+                    }
+                    ShowWindow(h, SW_HIDE);
+                    SetTimer(h, 1, 5000, None);
+                }
+                POWER => {
+                    app.suspended = msg.wParam == 4;
+                    app.engine.apply(&app.c, app.suspended)
+                }
+                ACT => {
+                    if !app.act(h, msg.wParam) {
+                        break;
+                    }
+                    VIEW.with_borrow_mut(|v| {
+                        v.focus = 0;
+                        v.hover = 0;
+                    });
+                }
+                WM_TIMER => {
+                    if IsWindowVisible(h) != 0 && IsIconic(h) == 0 {
+                        app.measure()
                     }
                 }
                 _ => {
+                    TranslateMessage(&msg);
                     DispatchMessageW(&msg);
+                    continue;
                 }
             }
+            while let Ok(state) = app.engine.rx.try_recv() {
+                app.state = state
+            }
+            app.update();
+            if IsWindowVisible(h) != 0 {
+                InvalidateRect(h, null(), 0);
+            }
         }
-        Shell_NotifyIconW(NIM_DELETE, &icon);
+        Shell_NotifyIconW(NIM_DELETE, &tray);
         DestroyWindow(h);
+        CloseHandle(mutex);
     }
 }

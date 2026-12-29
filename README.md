@@ -1,5 +1,7 @@
 # Fermata
 
+**[Fermata 2.0 for Windows x64](native/README.md)** is the native Rust application. The documentation below describes the legacy Python edition.
+
 Keeps audio devices out of standby with a signal you cannot hear.
 
 **English** · [简体中文](README.zh-CN.md)

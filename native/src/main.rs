@@ -1,6 +1,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
+mod audio;
+#[cfg(any(windows, test))]
+mod config;
+#[cfg(windows)]
 mod desktop;
+#[cfg(any(windows, test))]
+mod generator;
 #[cfg(windows)]
 fn main() {
     desktop::run()

@@ -1,0 +1,82 @@
+#![cfg(windows)]
+use std::{
+    fs,
+    process::{Child, Command},
+    ptr::null,
+    thread::sleep,
+    time::{Duration, Instant},
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+struct Process(Child);
+impl Drop for Process {
+    fn drop(&mut self) {
+        if let Ok(None) = self.0.try_wait() {
+            let _ = self.0.kill();
+        }
+        let _ = self.0.wait();
+    }
+}
+fn until(mut check: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !check() {
+        assert!(start.elapsed() < Duration::from_secs(10), "GUI timeout");
+        sleep(Duration::from_millis(100))
+    }
+}
+
+#[test]
+#[ignore = "requires an interactive Windows session without a running Fermata instance"]
+fn tray_and_settings() {
+    let path = std::env::temp_dir().join(format!("fermata-gui-{}", std::process::id()));
+    let dir = path.join("FermataRust");
+    fs::create_dir_all(&dir).unwrap();
+    let settings = dir.join("settings.json");
+    fs::write(&settings, br#"{"paused":true,"white":true,"db":-70}"#).unwrap();
+    let class: Vec<_> = "FermataRust".encode_utf16().chain([0]).collect();
+    unsafe {
+        assert!(
+            FindWindowW(class.as_ptr(), null()).is_null(),
+            "Close Fermata before running"
+        );
+        let exe = std::env::var_os("FERMATA_TEST_BIN")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_fermata").into());
+        let mut app = Process(Command::new(&exe).env("APPDATA", &path).spawn().unwrap());
+        let mut h = std::ptr::null_mut();
+        until(|| {
+            h = FindWindowW(class.as_ptr(), null());
+            !h.is_null() && IsWindowVisible(h) != 0
+        });
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, &mut pid);
+        assert_eq!(pid, app.0.id());
+        let post = |m, w, l| assert_ne!(PostMessageW(h, m, w, l), 0);
+        post(WM_APP + 7, 3, 0); // Preferences
+        post(WM_APP + 7, 33, 0); // Toggle dark mode and persist legacy settings
+        until(|| {
+            fs::read_to_string(&settings)
+                .unwrap_or_default()
+                .contains("\"dark\": true")
+        });
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+        assert_eq!(saved["profiles"][""]["db"], -70);
+        assert_eq!(saved["profiles"][""]["wave"], "White");
+        assert_eq!(saved["paused"], true);
+        post(WM_CLOSE, 0, 0);
+        until(|| IsWindowVisible(h) == 0);
+        post(WM_APP + 1, 0, WM_LBUTTONUP as isize);
+        until(|| IsWindowVisible(h) != 0);
+        post(WM_KEYDOWN, 27, 0);
+        until(|| IsWindowVisible(h) == 0);
+        let mut second = Process(Command::new(&exe).env("APPDATA", &path).spawn().unwrap());
+        until(|| second.0.try_wait().unwrap().is_some());
+        until(|| IsWindowVisible(h) != 0);
+        post(WM_APP + 7, 6, 0);
+        until(|| app.0.try_wait().unwrap().is_some());
+        assert!(app.0.wait().unwrap().success());
+    }
+    fs::remove_file(settings).unwrap();
+    fs::remove_dir(dir).unwrap();
+    fs::remove_dir(path).unwrap();
+}

@@ -1,0 +1,33 @@
+name: Fermata Windows
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['native/**', 'assets/icon.ico', '.github/workflows/native.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate the Windows SDK resource compiler
+        run: |
+          $rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$rc) { throw "Windows SDK not found" }
+          $rc.DirectoryName >> $env:GITHUB_PATH
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fermata-windows-x64
+          path: |
+            native/target/release/fermata.exe
+            native/README.md
+            native/THIRD-PARTY.txt
+            native/screenshots/*.png
+            LICENSE
