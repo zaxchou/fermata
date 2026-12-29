@@ -1,0 +1,17 @@
+[package]
+name = "fermata"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rustfft = "6"
+
+[target.'cfg(windows)'.dependencies]
+cpal = "0.17.3"
+serde_json = "1"
+windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_System_LibraryLoader","Win32_System_Threading","Win32_Security"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+panic = "abort"
