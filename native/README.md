@@ -1,8 +1,16 @@
-# Fermata 2.0.0 · Windows x64
+# Fermata 2.0.1 · Windows x64
 
 Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持唤醒。使用 Rust、Win32 和 WASAPI 共享模式。便携版面向 Windows 10 22H2 和 Windows 11 x64，无需 Python、WebView2 或管理员权限。
 
 [English quick start](#english-quick-start) · [验证记录](#验证记录) · [从源码构建](#从源码构建)
+
+## 2.0.1 界面更新
+
+- 左侧切换音频、定时脉冲、偏好设置和诊断，右侧顶部显示当前输出和暂停按钮。点击信号类型即可切换。电平旁的 − 和 + 逐档调整，点击数值打开完整列表。
+- 明暗主题使用不同的山景。图案在本地生成，隐藏到托盘时释放缓存。切换主题可在「偏好设置」中完成。
+- 修正连续切换页面和点击时的操作顺序，键盘操作后保留焦点。沿用 2.0.0 的设置和音频引擎。升级时请先退出旧进程，再替换原路径下的 Fermata.exe。
+
+[浅色界面](screenshots/light.png) · [深色界面](screenshots/audio.png)
 
 ## 快速使用
 
@@ -18,7 +26,7 @@ Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持�
 ## 音频与脉冲
 
 - 推荐从默认设置开始。若设备仍会待机，可小幅提高电平，每次观察超过设备待机时间。数值越接近 0，信号越强。粉红噪声、白噪声和正弦波的电平按 RMS 计算。采样率跟随设备。正弦频率必须小于采样率的一半，蓝牙编码可能产生可听啸声。
-- 「自动淡出」只读取输出端点的峰值，不录音。超过阈值时，保活信号用约 20 ms 淡出，连续 3 秒低于阈值后淡入。阈值至少为 0.032，随底噪和脉冲强度上调。很轻的内容可能无法触发。驱动不支持峰值检测时，界面提示并持续保活。
+- 「有声时自动淡出」只读取输出端点的峰值，不录音。超过阈值时，保活信号用约 20 ms 淡出，连续 3 秒低于阈值后淡入。阈值至少为 0.032，随底噪和脉冲强度上调。很轻的内容可能无法触发。驱动不支持峰值检测时，界面提示并持续保活。
 - 脉冲默认关闭。仅在常规信号无效时尝试，默认每 120 秒发送一次 90 Hz、350 ms、峰值 −32 dBFS 的脉冲。脉冲可能听得见。调整前先降低音量。
 - 默认输出和各固定设备各有一份信号、脉冲和淡出设置。跟随默认输出时共用一份配置。暂停状态跨重启保留。
 
@@ -43,7 +51,7 @@ Windows 真机仍需验证以下行为。
 
 ## 从源码构建
 
-在安装了 Rust stable MSVC、Visual Studio C++ 工具和 Windows SDK 的 x64 Native Tools 命令行内，进入 native 目录。保留上级目录 assets/icon.ico。
+在安装了 Rust stable MSVC、Visual Studio C++ 工具和 Windows SDK 的 x64 Native Tools 命令行内，进入 native 目录。保留 native 目录中的 fermata.ico 和 icon.rc。
 
 ```powershell
 cargo fmt --check
@@ -55,5 +63,7 @@ cargo build --release --locked
 输出位于 target/release/fermata.exe。退出所有 Fermata 实例后，在交互式 Windows 会话运行 `cargo test --locked --test windows -- --ignored` 测试窗口和托盘。集成测试使用临时配置并以暂停状态启动。
 
 ## English quick start
+
+Choose an output in the Audio tab. Select Pink, White or Sine directly. Use the minus and plus buttons to step through levels, or click the value to open the list. Change appearance and language in Preferences.
 
 Extract the archive to a permanent folder, exit the previous version, lower your output volume and run Fermata.exe. The first launch plays pink noise at −60 dBFS on the default endpoint. Pin a speaker in Audio to avoid following a switch to headphones. Sine tones and periodic pulses can be audible. Fade out uses the output peak meter and falls back to continuous playback if unavailable. Left-click the tray icon to open settings, right-click for quick actions. Disable start at sign-in before moving or deleting the executable. Settings live in %APPDATA%\FermataRust. This unsigned x64 build was tested under Wine with a virtual output. Physical Bluetooth standby and native Windows performance remain unverified.

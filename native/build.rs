@@ -3,7 +3,7 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").unwrap() != "windows" {
         return;
     }
-    println!("cargo:rerun-if-changed=../assets/icon.ico");
+    println!("cargo:rerun-if-changed=fermata.ico");
     println!("cargo:rerun-if-changed=icon.rc");
     let msvc = env::var("CARGO_CFG_TARGET_ENV").unwrap() == "msvc";
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(if msvc {

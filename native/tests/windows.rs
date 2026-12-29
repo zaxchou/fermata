@@ -17,6 +17,7 @@ impl Drop for Process {
         let _ = self.0.wait();
     }
 }
+#[track_caller]
 fn until(mut check: impl FnMut() -> bool) {
     let start = Instant::now();
     while !check() {
@@ -63,6 +64,37 @@ fn tray_and_settings() {
         assert_eq!(saved["profiles"][""]["db"], -70);
         assert_eq!(saved["profiles"][""]["wave"], "White");
         assert_eq!(saved["paused"], true);
+        // Click using the actual client dimensions, including DPI scaling.
+        let mut rect = std::mem::zeroed();
+        assert_ne!(GetClientRect(h, &mut rect), 0);
+        let click = |x: i32, y: i32| {
+            let pos = ((x * rect.right / 832) | ((y * rect.bottom / 584) << 16)) as isize;
+            post(WM_LBUTTONDOWN, 1, pos);
+            post(WM_LBUTTONUP, 0, pos);
+        };
+        let profile = || {
+            serde_json::from_slice::<serde_json::Value>(&fs::read(&settings).unwrap()).unwrap()
+                ["profiles"][""]
+                .clone()
+        };
+        click(70, 124);
+        click(521, 355);
+        click(620, 413);
+        until(|| {
+            let p = profile();
+            p["wave"] == "Pink" && p["db"] == -75
+        });
+        // Focus the minus button, then activate it twice without retabbing.
+        for _ in 0..10 {
+            post(WM_KEYDOWN, 9, 0);
+        }
+        post(WM_KEYDOWN, 13, 0);
+        until(|| profile()["db"] == -80);
+        post(WM_KEYDOWN, 13, 0);
+        until(|| profile()["db"] == -90);
+        click(620, 413);
+        click(756, 413);
+        until(|| profile()["db"] == -80);
         post(WM_CLOSE, 0, 0);
         until(|| IsWindowVisible(h) == 0);
         post(WM_APP + 1, 0, WM_LBUTTONUP as isize);

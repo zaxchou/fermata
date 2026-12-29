@@ -1,3 +1,4 @@
+mod landscape;
 mod panel;
 use crate::{
     audio::{self, Engine, State},
@@ -9,6 +10,9 @@ use std::{
     path::PathBuf,
     ptr::{null, null_mut},
     time::Instant,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
 use windows_sys::Win32::{
     Foundation::*,
@@ -169,13 +173,13 @@ impl App {
                 }
                 row(
                     15,
-                    tr("检测到其他声音时", "When audio plays"),
+                    tr("有声时自动淡出", "Auto fade"),
                     if p.adaptive && matches!(self.state, State::Playing(_, _, _, _, true)) {
                         tr("不支持检测，持续保活", "Meter unavailable · continuous")
                     } else if p.adaptive {
                         tr("自动淡出", "Fade out")
                     } else {
-                        tr("持续保活", "Keep playing")
+                        tr("持续保活", "Continuous")
                     }
                     .into(),
                 );
@@ -236,7 +240,11 @@ impl App {
                     tr("重试间隔", "Retry interval"),
                     format!("{} s", c.delay()),
                 );
-                row(40, tr("连接详情", "Connection details"), title.into());
+                row(
+                    40,
+                    tr("连接详情", "Connection details"),
+                    tr("查看详情", "View details").into(),
+                );
                 row(
                     41,
                     tr("音频服务", "Audio stream"),
@@ -254,7 +262,31 @@ impl App {
             v.english = c.english;
             v.tab = self.tab;
             v.title = title.into();
-            v.detail = detail;
+            v.detail = match &self.state {
+                State::Playing(n, ..) if n == "Out: default" && c.device.is_empty() => {
+                    tr("系统默认输出", "System default").into()
+                }
+                State::Playing(n, ..) => n.clone(),
+                State::Waiting(_) => self.target(),
+                _ => detail,
+            };
+            v.signal = match &self.state {
+                State::Playing(_, rate, ..) => {
+                    format!("{} Hz    ·    {}    ·    {} dBFS", rate, wave, p.db)
+                }
+                State::Waiting(_) => {
+                    format!("{}  ·  {} s", tr("重试间隔", "Retry interval"), c.delay())
+                }
+                _ => format!("{}    ·    {} dBFS", wave, p.db),
+            };
+            v.wave = p.wave.clone() as usize;
+            v.db = p.db;
+            v.paused = c.paused;
+            v.adaptive = p.adaptive;
+            v.login = self.login;
+            v.pulse = p.pulse;
+            v.hidden = c.hidden;
+            v.fallback = p.adaptive && matches!(self.state, State::Playing(_, _, _, _, true));
             v.active = matches!(self.state, State::Playing(..));
             v.pause = pause.into();
             v.rows = rows;
@@ -350,25 +382,24 @@ impl App {
                     (c.device, c.name) = list[i - 1].clone()
                 }
             }
-            11 => {
-                let i = pick!(options(
-                    &[
-                        c.text("粉红噪声", "Pink noise"),
-                        c.text("白噪声", "White noise"),
-                        c.text("正弦波", "Sine wave")
-                    ],
-                    p.wave.clone() as usize
-                ));
+            51..=53 => {
+                let i = id - 51;
+                if i == p.wave.clone() as usize {
+                    return true;
+                }
                 if i==2 && !confirm(c.text("正弦波可能产生可听啸声。请先调低音量。继续吗？","A sine wave can produce audible whistling. Lower the volume first. Continue?")){return true}
                 c.edit().wave = [Wave::Pink, Wave::White, Wave::Sine][i].clone()
             }
-            12 => {
-                c.edit().db = pick!(number(
-                    &[-90, -80, -75, -70, -65, -60, -55, -50, -45, -40],
-                    p.db,
-                    "dBFS"
-                ))
+            54 | 55 => {
+                let mut levels = panel::LEVELS.into_iter();
+                let next = if id == 54 {
+                    levels.rfind(|n| *n < p.db)
+                } else {
+                    levels.find(|n| *n > p.db)
+                };
+                c.edit().db = pick!(next);
             }
+            12 => c.edit().db = pick!(number(&panel::LEVELS, p.db, "dBFS")),
             13 => {
                 c.edit().hz = pick!(number(
                     &[30, 60, 90, 440, 1000, 15000, 17000, 18000, 19000, 20000],
@@ -428,12 +459,20 @@ impl App {
                 return true;
             }
             31 => c.hidden = !c.hidden,
-            32 => c.quit_on_close = !c.quit_on_close,
+            32 => {
+                c.quit_on_close = pick!(options(
+                    &[
+                        c.text("隐藏到托盘", "Hide in tray"),
+                        c.text("退出应用", "Quit")
+                    ],
+                    usize::from(c.quit_on_close)
+                )) == 1
+            }
             33 => {
                 c.dark = !c.dark;
                 theme(h, c.dark)
             }
-            34 => c.english = !c.english,
+            34 => c.english = pick!(options(&["简体中文", "English"], usize::from(c.english))) == 1,
             40 => {
                 alert(
                     h,
@@ -482,6 +521,14 @@ unsafe fn theme(h: HWND, dark: bool) {
 }
 use std::sync::atomic::{AtomicU32, Ordering};
 static RESTART: AtomicU32 = AtomicU32::new(0);
+unsafe fn pointer_target(h: HWND, l: isize) -> usize {
+    let mut r = zeroed();
+    GetClientRect(h, &mut r);
+    panel::hit(
+        (l as i16 as i32) * WIDTH / r.right.max(1),
+        ((l >> 16) as i16 as i32) * HEIGHT / r.bottom.max(1),
+    )
+}
 unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
     match m {
         TRAY => {
@@ -505,20 +552,45 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
             panel::key(h, w);
             0
         }
-        WM_MOUSEMOVE | WM_LBUTTONUP => {
-            let mut r = zeroed();
-            GetClientRect(h, &mut r);
-            let id = panel::hit(
-                (l as i16 as i32) * WIDTH / r.right.max(1),
-                ((l >> 16) as i16 as i32) * HEIGHT / r.bottom.max(1),
-            );
-            if m == WM_LBUTTONUP && id != 0 {
+        0x02A3 => {
+            // WM_MOUSELEAVE
+            VIEW.with_borrow_mut(|v| {
+                panel::invalidate_button(h, v, v.hover);
+                panel::invalidate_button(h, v, v.pressed);
+                v.hover = 0;
+                v.pressed = 0;
+            });
+            0
+        }
+        WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP => {
+            let id = pointer_target(h, l);
+            if m == WM_MOUSEMOVE {
+                TrackMouseEvent(&mut TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: h,
+                    dwHoverTime: 0,
+                });
+            }
+            if m == WM_LBUTTONDOWN {
+                VIEW.with_borrow_mut(|v| {
+                    panel::invalidate_button(h, v, v.focus);
+                    v.pressed = id;
+                    v.focus = 0;
+                });
+            }
+            if m == WM_LBUTTONUP && id != 0 && VIEW.with_borrow(|v| v.pressed == id) {
                 PostMessageW(h, ACT, id, 0);
             }
             VIEW.with_borrow_mut(|v| {
+                if m == WM_LBUTTONUP {
+                    panel::invalidate_button(h, v, v.pressed);
+                    v.pressed = 0;
+                }
                 if v.hover != id {
+                    panel::invalidate_button(h, v, v.hover);
+                    panel::invalidate_button(h, v, id);
                     v.hover = id;
-                    InvalidateRect(h, null(), 0);
                 }
             });
             if id != 0 {
@@ -661,14 +733,30 @@ pub fn run() {
             bottom: HEIGHT * dpi as i32 / 96,
         };
         AdjustWindowRectExForDpi(&mut rect, style, 0, 0, dpi);
-        let (w, ht) = (rect.right - rect.left, rect.bottom - rect.top);
+        let mut area = RECT {
+            left: 0,
+            top: 0,
+            right: GetSystemMetrics(SM_CXSCREEN),
+            bottom: GetSystemMetrics(SM_CYSCREEN),
+        };
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0);
+        let (aw, ah) = (area.right - area.left, area.bottom - area.top);
+        let border_x = rect.right - rect.left - WIDTH * dpi as i32 / 96;
+        let border_y = rect.bottom - rect.top - HEIGHT * dpi as i32 / 96;
+        let scale = (dpi as f64 / 96.)
+            .min((aw - border_x - 12) as f64 / WIDTH as f64)
+            .min((ah - border_y - 12) as f64 / HEIGHT as f64);
+        let (w, ht) = (
+            (WIDTH as f64 * scale) as i32 + border_x,
+            (HEIGHT as f64 * scale) as i32 + border_y,
+        );
         let h = CreateWindowExW(
             0,
             name.as_ptr(),
             wide("Fermata").as_ptr(),
             style,
-            (GetSystemMetrics(SM_CXSCREEN) - w).max(0) / 2,
-            (GetSystemMetrics(SM_CYSCREEN) - ht).max(0) / 2,
+            area.left + (aw - w) / 2,
+            area.top + (ah - ht) / 2,
             w,
             ht,
             null_mut(),
@@ -735,6 +823,17 @@ pub fn run() {
             if GetMessageW(&mut msg, null_mut(), 0, 0) <= 0 {
                 break;
             }
+            // Apply clicks before hit-testing the next queued mouse event.
+            // A posted action would otherwise run after an already queued click.
+            if msg.hwnd == h && msg.message == WM_LBUTTONUP {
+                let id = pointer_target(h, msg.lParam);
+                if id != 0 && VIEW.with_borrow(|v| v.pressed == id) {
+                    VIEW.with_borrow_mut(|v| v.pressed = 0);
+                    msg.message = ACT;
+                    msg.wParam = id;
+                    msg.lParam = 0;
+                }
+            }
             match msg.message {
                 SHOW => {
                     app.login = login();
@@ -747,6 +846,7 @@ pub fn run() {
                         break;
                     }
                     ShowWindow(h, SW_HIDE);
+                    landscape::release();
                     SetTimer(h, 1, 5000, None);
                 }
                 POWER => {
@@ -758,7 +858,12 @@ pub fn run() {
                         break;
                     }
                     VIEW.with_borrow_mut(|v| {
-                        v.focus = 0;
+                        if msg.lParam == 0 {
+                            v.focus = 0;
+                        }
+                        if matches!(v.focus, 54 | 55) && matches!(app.c.profile().db, -90 | -40) {
+                            v.focus = 12;
+                        }
                         v.hover = 0;
                     });
                 }
@@ -773,12 +878,21 @@ pub fn run() {
                     continue;
                 }
             }
+            let mut full = msg.message != WM_TIMER;
             while let Ok(state) = app.engine.rx.try_recv() {
+                full = true;
                 app.state = state
             }
             app.update();
-            if IsWindowVisible(h) != 0 {
-                InvalidateRect(h, null(), 0);
+            if IsWindowVisible(h) != 0 && IsIconic(h) == 0 {
+                if full {
+                    InvalidateRect(h, null(), 0);
+                } else {
+                    panel::invalidate(h, 20, 448, 154, 57);
+                    if app.tab == 3 {
+                        panel::invalidate(h, 474, 279, 310, 36);
+                    }
+                }
             }
         }
         Shell_NotifyIconW(NIM_DELETE, &tray);
