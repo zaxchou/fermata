@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 344" width="1200" height="344" role="img" aria-labelledby="name description">
+  <title id="name">Fermata · Windows x64</title>
+  <desc id="description">The Fermata mark, a speaker and headphones at sunset above the mountain lake from the desktop app.</desc>
+  <defs>
+    <clipPath id="frame"><rect width="1200" height="344" rx="28"/></clipPath>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#393252"/><stop offset=".55" stop-color="#e97569"/><stop offset="1" stop-color="#ffd59a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".65" cy=".43" r=".49">
+      <stop stop-color="#ffc97e"/><stop offset=".32" stop-color="#ffa074" stop-opacity=".82"/>
+      <stop offset=".8" stop-color="#e99099" stop-opacity=".08"/><stop offset="1" stop-color="#cb8eb2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#191a2c"/><stop offset=".25" stop-color="#211e34" stop-opacity=".97"/>
+      <stop offset=".43" stop-color="#261e37" stop-opacity=".78"/><stop offset=".66" stop-color="#392038" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff2c6"/><stop offset="1" stop-color="#ffca88"/>
+    </linearGradient>
+    <linearGradient id="wood" x2=".16" y2="1">
+      <stop stop-color="#ffd08d"/><stop offset=".06" stop-color="#c67546"/><stop offset=".7" stop-color="#834032"/><stop offset="1" stop-color="#512535"/>
+    </linearGradient>
+    <linearGradient id="cone" x2=".8" y2="1">
+      <stop stop-color="#151420"/><stop offset=".6" stop-color="#413546"/><stop offset="1" stop-color="#786071"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".7" y2="1">
+      <stop stop-color="#ffe9cd"/><stop offset=".36" stop-color="#d5b0a0"/><stop offset=".6" stop-color="#867483"/><stop offset="1" stop-color="#4a3545"/>
+    </linearGradient>
+    <linearGradient id="band" x2="1" y2=".3">
+      <stop stop-color="#ffe3af"/><stop offset=".28" stop-color="#fee6cf"/><stop offset=".82" stop-color="#c1a3a4"/><stop offset="1" stop-color="#8d7581"/>
+    </linearGradient>
+    <radialGradient id="dome" cx=".32" cy=".24" r=".75">
+      <stop stop-color="#625160"/><stop offset="1" stop-color="#181624"/>
+    </radialGradient>
+    <pattern id="cloth" width="5" height="5" patternUnits="userSpaceOnUse">
+      <rect width="5" height="5" fill="#2d2431"/><path d="M0 1h2m1 2h2" stroke="#67505a" stroke-width="1.4"/>
+    </pattern>
+  </defs>
+  <g clip-path="url(#frame)">
+    <!-- The lake and receding ridges echo the Win32 status panel. -->
+    <path fill="url(#sky)" d="M0 0h1200v344H0z"/>
+    <path fill="url(#glow)" d="M0 0h1200v344H0z"/>
+    <circle cx="751" cy="127" r="61" fill="url(#sun)"/>
+    <path fill="#da7764" d="M320 190l171-82 32 7 53-19 20 6 12-3 37 18 36 7 40 21 44 10 38-21 22-5 40-29 45-5 31-21 35 6 54-24 46 29 49-21 55 18 30-21v244H320z"/>
+    <path fill="#ac5963" d="M300 122l130 16 66-21 27 3 14-6 49 24 31 6 26-3 18 9 18-2 58 25 39-9 64-28 22-3 19-10 50 12 85-21 33 8 81-34 43 7 50-35v250H300z"/>
+    <path fill="#764562" d="M0 90l361 23 73-18 22 10 15-1 44 18 38 23 42 8 70 23 49 9 82-6 92-38 104-7 62-29 79-3 67-22v204H0z"/>
+    <path fill="#493452" d="M0 155l391-35 75 8 55 30 46 6 58 23 79 13 107 5 109-51 88-2 84-36 108 4v193H0z"/>
+    <path fill="#c3787a" d="M468 202h548v123H468z"/>
+    <path fill="#ffdf9c" d="M679 203h159l-112 4 93 2-66 4 48 2-93 3 88 3-65 3 44 4-21 2 28 4-80-5 16-2-48-2 70-4-52-2 44-5-35-2 43-5z"/>
+    <path fill="#30273e" d="M0 125l301-31 136 52 207 74 46 18 129 8 381-97v195H0z"/>
+    <path fill="#1c192c" d="M0 178l290-16 219 69 179 34 166-13 148-38 198 12v118H0z"/>
+    <path fill="url(#shade)" d="M0 0h1200v344H0z"/>
+    <g fill="none" stroke="#42273a" stroke-linecap="round" stroke-width="2.5">
+      <path d="M613 72q9-3 15 5 4-9 13-9M655 52q6 0 10 5 3-7 10-8M655 87q5-2 10 3 4-6 9-6"/>
+    </g>
+    <ellipse cx="949" cy="292" rx="197" ry="17" fill="#100f20" opacity=".76"/>
+    <!-- A two-way tabletop speaker, with a small live indicator. -->
+    <g transform="translate(790 62)">
+      <path d="M16 0h128l29 13q10 5 10 18v174q0 11-13 15l-27 9H16z" fill="url(#wood)" stroke="#4d2935" stroke-width="3"/>
+      <path d="M153 3l22 12q7 5 7 17v172q0 13-14 16l-20 6z" fill="#693332"/>
+      <rect x="0" y="0" width="158" height="230" rx="17" fill="url(#wood)" stroke="#ffc78e" stroke-width="2"/>
+      <rect x="8" y="8" width="142" height="214" rx="12" fill="url(#cloth)" stroke="#382333" stroke-width="3"/>
+      <circle cx="79" cy="52" r="31" fill="#191722" stroke="#a27966" stroke-width="2"/>
+      <circle cx="79" cy="52" r="24" fill="url(#cone)"/>
+      <circle cx="79" cy="52" r="14" fill="url(#dome)" stroke="#171422" stroke-width="2"/>
+      <circle cx="79" cy="151" r="61" fill="#171420" stroke="#b78568" stroke-width="2"/>
+      <circle cx="79" cy="151" r="54" fill="none" stroke="url(#cone)" stroke-width="8"/>
+      <circle cx="79" cy="151" r="46" fill="url(#cone)"/>
+      <circle cx="79" cy="151" r="22" fill="url(#dome)" stroke="#211b29" stroke-width="3"/>
+      <circle cx="131" cy="26" r="3.5" fill="#8ff5c6"/>
+    </g>
+    <!-- The arch and earcups repeat the geometry of the fermata symbol. -->
+    <g transform="rotate(10 1039 213)">
+      <path d="M939 216v-23a94 94 0 0 1 188 0v23" fill="none" stroke="#1c1827" stroke-width="30"/>
+      <path d="M939 216v-23a94 94 0 0 1 188 0v23" fill="none" stroke="url(#band)" stroke-width="17"/>
+      <path d="M941 172c18-107 164-107 184 0" fill="none" stroke="#fff1da" stroke-width="3"/>
+      <rect x="926" y="169" width="25" height="37" rx="7" fill="url(#metal)"/>
+      <rect x="1115" y="169" width="25" height="37" rx="7" fill="url(#metal)"/>
+      <g transform="rotate(-13 956 245)">
+        <rect x="948" y="197" width="48" height="105" rx="23" fill="url(#dome)" stroke="#171522" stroke-width="3"/>
+        <rect x="921" y="201" width="48" height="97" rx="23" fill="url(#metal)" stroke="#3e2e3f" stroke-width="3"/>
+        <rect x="928" y="216" width="27" height="65" rx="13" fill="#36293a"/>
+        <rect x="937" y="229" width="7" height="36" rx="3.5" fill="#ff8d5f"/>
+      </g>
+      <g transform="rotate(13 1112 245)">
+        <rect x="1067" y="195" width="55" height="105" rx="26" fill="url(#dome)" stroke="#171522" stroke-width="3"/>
+        <rect x="1091" y="198" width="53" height="99" rx="25" fill="url(#metal)" stroke="#36293a" stroke-width="3"/>
+        <rect x="1104" y="213" width="33" height="68" rx="16" fill="#30283b"/>
+        <rect x="1114" y="225" width="13" height="43" rx="6" fill="#534057"/>
+      </g>
+    </g>
+    <!-- Wordmark and platform. All operational copy lives in Markdown. -->
+    <g transform="translate(65 87)">
+      <rect width="95" height="95" rx="29" fill="#ed6038"/>
+      <path d="M18 53a29.5 29.5 0 0 1 59 0" fill="none" stroke="#fff8ef" stroke-linecap="round" stroke-width="9"/>
+      <circle cx="47.5" cy="53" r="9" fill="#fff8ef"/>
+    </g>
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif">
+      <text x="183" y="169" fill="#fff9ef" font-weight="700" font-size="101" letter-spacing="-4">Fermata</text>
+      <text x="68" y="243" fill="#ffdfd2" font-size="28" font-weight="500" letter-spacing="1.2">Windows x64   ·   Rust   ·   WASAPI</text>
+    </g>
+  </g>
+</svg>
