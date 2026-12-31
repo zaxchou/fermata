@@ -77,6 +77,16 @@ fn tray_and_settings() {
                 ["profiles"][""]
                 .clone()
         };
+        // Legacy users stay offline until they enable updates explicitly.
+        assert_eq!(saved["auto_update"], false);
+        for enabled in [true, false] {
+            click(96, 333);
+            until(|| {
+                let config: serde_json::Value =
+                    serde_json::from_slice(&fs::read(&settings).unwrap()).unwrap();
+                config["auto_update"] == enabled && config["last_update_check"] == 0
+            });
+        }
         click(65, 90);
         click(199, 144);
         click(250, 200);

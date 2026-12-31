@@ -1,4 +1,5 @@
 mod panel;
+mod updates;
 use crate::{
     audio::{self, Engine, State},
     config::{Config, Wave},
@@ -10,6 +11,7 @@ use std::{
     ptr::{null, null_mut},
     time::Instant,
 };
+use updates::Updates;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
@@ -83,6 +85,7 @@ struct App {
     login: bool,
     sample: (Instant, u64),
     stats: String,
+    updates: Updates,
 }
 impl App {
     fn status(&self) -> (&str, String) {
@@ -271,6 +274,8 @@ impl App {
             v.login = self.login;
             v.pulse = p.pulse;
             v.hidden = c.hidden;
+            v.auto_update = c.auto_update;
+            v.update_label = self.updates.label(c);
             v.fallback = fallback;
             v.active = matches!(self.state, State::Playing(..));
             v.pause = pause.into();
@@ -461,6 +466,11 @@ impl App {
                 theme(h, c.dark)
             }
             34 => c.english = pick!(options(&["简体中文", "English"], usize::from(c.english))) == 1,
+            35 => self.updates.toggle(h, c),
+            36 => {
+                self.updates.check(h, c, &self.path, false);
+                return true;
+            }
             40 => {
                 alert(
                     h,
@@ -483,7 +493,7 @@ impl App {
             }
             _ => return true,
         }
-        if !(30..=34).contains(&id) {
+        if !(30..=35).contains(&id) {
             self.engine.apply(c, self.suspended);
             self.state = if c.paused {
                 State::Paused
@@ -645,6 +655,7 @@ unsafe fn tray_menu(h: HWND, app: &App) {
         (1, c.text("打开 Fermata", "Open Fermata")),
         (5, toggle),
         (41, c.text("立即重连", "Reconnect")),
+        (36, app.updates.label(c)),
         (6, c.text("退出应用", "Quit Fermata")),
     ] {
         if i == 6 {
@@ -678,6 +689,7 @@ unsafe fn tray_menu(h: HWND, app: &App) {
 }
 pub fn run() {
     unsafe {
+        crate::update::wait_for_previous();
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let name = wide("FermataRust");
         let mutex = CreateMutexW(null(), 0, wide("Local\\FermataRust").as_ptr());
@@ -788,10 +800,13 @@ pub fn run() {
             login: false,
             sample: (Instant::now(), 0),
             stats: String::new(),
+            updates: Updates::default(),
         };
         app.engine.apply(&app.c, false);
         let minimized = std::env::args_os().any(|a| a == "--minimized");
-        if !app.c.hidden && !minimized {
+        Updates::schedule(h, &app.c);
+        let show = std::env::args_os().any(|a| a == "--show");
+        if (!app.c.hidden || show) && !minimized {
             reveal(h, &mut app)
         }
         let mut msg = zeroed();
@@ -867,6 +882,17 @@ pub fn run() {
                         v.hover = 0;
                     });
                 }
+                WM_TIMER if msg.wParam == updates::DAILY => {
+                    app.updates.check(h, &mut app.c, &app.path, true);
+                }
+                WM_TIMER if msg.wParam == updates::POLL => {
+                    if !app.updates.finished() {
+                        continue;
+                    }
+                    if app.updates.finish(h, &app.c) {
+                        break;
+                    }
+                }
                 WM_TIMER if msg.wParam == 2 => {
                     refresh_tray = !attached;
                     continue;
@@ -879,10 +905,10 @@ pub fn run() {
                     continue;
                 }
             }
-            // The worker wakes this loop on state changes. Only live diagnostics need a clock.
+            // The worker wakes this loop on state changes. Diagnostics sample only while visible.
             let visible = IsWindowVisible(h) != 0 && IsIconic(h) == 0;
             let diagnostics = visible && app.tab == 3;
-            let tick = msg.message == WM_TIMER;
+            let tick = msg.message == WM_TIMER && msg.wParam == 1;
             if diagnostics != measuring {
                 measuring = diagnostics;
                 if diagnostics {

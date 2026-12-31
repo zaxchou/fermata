@@ -22,6 +22,8 @@ pub struct View {
     pub pulse: bool,
     pub login: bool,
     pub hidden: bool,
+    pub auto_update: bool,
+    pub update_label: &'static str,
     pub rows: Vec<(usize, String, String)>,
     pub stats: String,
     pub focus: usize,
@@ -71,11 +73,15 @@ fn buttons(v: &View) -> impl Iterator<Item = Button> + '_ {
         }
         slots.into_iter().flatten()
     });
-    header
+    header.into_iter().chain(tabs).chain(rows).chain(
+        [
+            (35, 82, 315, 111, 36),
+            (36, 193, 315, 135, 36),
+            (6, 328, 315, 80, 36),
+        ]
         .into_iter()
-        .chain(tabs)
-        .chain(rows)
-        .chain((v.tab == 2).then_some((6, 306, 315, 102, 36)))
+        .filter(|_| v.tab == 2),
+    )
 }
 pub unsafe fn invalidate_stats(h: HWND) {
     invalidate(h, 204, TOP + 1, END - 204, row_height(3) - 2);
@@ -541,23 +547,49 @@ impl Canvas {
         }
         if bounds.bottom >= bottom && v.tab == 2 {
             self.text(
-                concat!("Fermata  ", env!("CARGO_PKG_VERSION")),
+                concat!("v", env!("CARGO_PKG_VERSION")),
                 20,
                 333,
-                200,
+                60,
                 13,
                 false,
                 sub,
                 0,
             );
-            if hot(6) {
-                self.rect(306, 315, 102, 36, 7, tint);
+            for (id, x, w) in [(35, 82, 111), (36, 193, 135), (6, 328, 80)] {
+                if hot(id) {
+                    self.rect(x, 315, w, 36, 7, tint);
+                }
+            }
+            self.rect(
+                88,
+                325,
+                16,
+                16,
+                4,
+                if v.auto_update { accent } else { switch },
+            );
+            if v.auto_update {
+                self.line(&[(91, 333), (95, 337), (101, 329)], 2, bg);
+            } else {
+                self.rect(89, 326, 14, 14, 3, if hot(35) { tint } else { bg });
             }
             self.text(
-                tr("退出应用", "Quit app"),
-                306,
+                tr("自动更新", "Auto-update"),
+                110,
                 333,
-                102,
+                82,
+                13,
+                false,
+                if hot(35) { accent } else { fg },
+                0,
+            );
+            self.text(v.update_label, 193, 333, 135, 13, false, accent, DT_CENTER);
+            self.text(
+                tr("退出应用", "Quit app"),
+                328,
+                333,
+                80,
                 13,
                 false,
                 if hot(6) { accent } else { sub },

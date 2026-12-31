@@ -9,6 +9,8 @@ mod desktop;
 mod generator;
 #[cfg(any(windows, test))]
 mod latest;
+#[cfg(any(windows, test))]
+mod update;
 #[cfg(windows)]
 fn main() {
     desktop::run()

@@ -59,6 +59,8 @@ pub struct Config {
     pub hidden: bool,
     pub quit_on_close: bool,
     pub retry: u32,
+    pub auto_update: bool,
+    pub last_update_check: u64,
 }
 impl Config {
     pub fn profile(&self) -> Profile {
