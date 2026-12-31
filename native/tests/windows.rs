@@ -68,7 +68,7 @@ fn tray_and_settings() {
         let mut rect = std::mem::zeroed();
         assert_ne!(GetClientRect(h, &mut rect), 0);
         let click = |x: i32, y: i32| {
-            let pos = ((x * rect.right / 832) | ((y * rect.bottom / 584) << 16)) as isize;
+            let pos = ((x * rect.right / 424) | ((y * rect.bottom / 358) << 16)) as isize;
             post(WM_LBUTTONDOWN, 1, pos);
             post(WM_LBUTTONUP, 0, pos);
         };
@@ -77,9 +77,9 @@ fn tray_and_settings() {
                 ["profiles"][""]
                 .clone()
         };
-        click(70, 124);
-        click(521, 355);
-        click(620, 413);
+        click(65, 90);
+        click(199, 144);
+        click(250, 200);
         until(|| {
             let p = profile();
             p["wave"] == "Pink" && p["db"] == -75
@@ -92,9 +92,23 @@ fn tray_and_settings() {
         until(|| profile()["db"] == -80);
         post(WM_KEYDOWN, 13, 0);
         until(|| profile()["db"] == -90);
-        click(620, 413);
-        click(756, 413);
+        click(250, 200);
+        click(375, 200);
         until(|| profile()["db"] == -80);
+        // Rapid tab changes must route each click to the new layout.
+        click(373, 312);
+        until(|| profile()["adaptive"] == true);
+        click(353, 86);
+        click(260, 86);
+        click(375, 253);
+        until(|| {
+            fs::read_to_string(&settings)
+                .unwrap_or_default()
+                .contains("\"dark\": false")
+        });
+        click(65, 86);
+        click(373, 312);
+        until(|| profile()["adaptive"] == false);
         post(WM_CLOSE, 0, 0);
         until(|| IsWindowVisible(h) == 0);
         post(WM_APP + 1, 0, WM_LBUTTONUP as isize);

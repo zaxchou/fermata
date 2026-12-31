@@ -2,9 +2,10 @@
 use crate::{
     config::{Config, Profile},
     generator::{Gate, Generator},
+    latest::Latest,
 };
 use std::{
-    sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    sync::mpsc::{self, RecvTimeoutError, SyncSender},
     time::{Duration, Instant},
 };
 use windows::{
@@ -23,8 +24,9 @@ pub enum State {
     Waiting(String),
 }
 pub struct Engine {
-    tx: Sender<Request>,
-    pub rx: Receiver<State>,
+    tx: SyncSender<()>,
+    request: Latest<Request>,
+    pub state: Latest<State>,
 }
 struct Request {
     device: String,
@@ -79,9 +81,8 @@ pub fn devices() -> windows::core::Result<Vec<(String, String)>> {
         Ok(out)
     }
 }
-fn endpoint(key: &str) -> windows::core::Result<IMMDevice> {
+fn endpoint(e: &IMMDeviceEnumerator, key: &str) -> windows::core::Result<IMMDevice> {
     unsafe {
-        let e = enumerator()?;
         if key.is_empty() {
             e.GetDefaultAudioEndpoint(eRender, eConsole)
         } else {
@@ -104,7 +105,7 @@ struct Output {
     capacity: u32,
     ch: usize,
     rate: u32,
-    key: String,
+    follow: Option<(IMMDeviceEnumerator, String)>,
     label: String,
     check: Instant,
     last_write: Instant,
@@ -120,7 +121,8 @@ impl Drop for Output {
 impl Output {
     fn open(req: &Request) -> Result<Self> {
         unsafe {
-            let d = endpoint(&req.device)?;
+            let devices = enumerator()?;
+            let d = endpoint(&devices, &req.device)?;
             let client: IAudioClient = d.Activate(CLSCTX_ALL, None)?;
             let mix = client.GetMixFormat()?;
             let rate = (*mix).nSamplesPerSec;
@@ -140,7 +142,7 @@ impl Output {
             client.Initialize(
                 AUDCLNT_SHAREMODE_SHARED,
                 AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-                3_000_000,
+                2_500_000,
                 0,
                 &fmt,
                 None,
@@ -161,12 +163,19 @@ impl Output {
                 capacity,
                 ch: channels as usize,
                 rate,
-                key: id(&d)?,
+                follow: if req.device.is_empty() {
+                    Some((devices, id(&d)?))
+                } else {
+                    None
+                },
                 label: name(&d).unwrap_or_else(|_| "WASAPI".into()),
                 check: Instant::now(),
                 last_write: Instant::now(),
+                // Always leave at least half the device buffer in reserve.
+                // Keep a shorter poll interval when observing external playback.
                 wait: Duration::from_millis(
-                    (capacity as u64 * 1000 / rate as u64 / 3).clamp(1, 100),
+                    (capacity as u64 * 500 / rate as u64)
+                        .clamp(1, if req.profile.adaptive { 80 } else { 125 }),
                 ),
                 client,
             };
@@ -199,13 +208,20 @@ impl Output {
             let data = self.render.GetBuffer(free)?;
             // The stream format above guarantees interleaved 32-bit float samples.
             let out = std::slice::from_raw_parts_mut(data.cast::<f32>(), free as usize * self.ch);
-            for frame in out.chunks_exact_mut(self.ch) {
-                let sample = self.generator.next();
-                frame.fill(if self.meter.is_some() {
-                    self.gate.apply(sample)
-                } else {
-                    sample
-                })
+            if self.meter.is_some() {
+                for frame in out.chunks_exact_mut(self.ch) {
+                    frame.fill(self.gate.apply(self.generator.next()));
+                }
+            } else if self.ch == 2 {
+                for frame in out.as_chunks_mut::<2>().0 {
+                    let sample = self.generator.next();
+                    frame[0] = sample;
+                    frame[1] = sample;
+                }
+            } else {
+                for x in out {
+                    *x = self.generator.next();
+                }
             }
             self.render.ReleaseBuffer(free, 0)?;
             self.last_write = Instant::now();
@@ -214,35 +230,45 @@ impl Output {
     }
 }
 impl Engine {
-    pub fn start() -> Self {
-        let (tx, cmd) = mpsc::channel::<Request>();
-        let (send, rx) = mpsc::channel();
+    pub fn start(notify: impl Fn() + Send + 'static) -> Self {
+        let (tx, cmd) = mpsc::sync_channel(1);
+        let state = Latest::new();
+        let request = Latest::new();
+        let pending = request.clone();
+        let updates = state.clone();
         std::thread::spawn(move || {
+            let publish = |state| {
+                if updates.put(state) {
+                    notify();
+                }
+            };
             let _com = match Com::init() {
                 Ok(v) => v,
                 Err(e) => {
-                    let _ = send.send(State::Waiting(e.to_string()));
+                    publish(State::Waiting(e.to_string()));
                     return;
                 }
             };
-            let Ok(mut req) = cmd.recv() else { return };
+            if cmd.recv().is_err() {
+                return;
+            }
+            // Each token represents one occupied slot. Only this thread consumes it.
+            let receive = || pending.take().expect("notified request");
+            let mut req: Request = receive();
             'restart: loop {
-                while let Ok(r) = cmd.try_recv() {
-                    req = r
-                }
                 if req.paused {
-                    let _ = send.send(State::Paused);
+                    publish(State::Paused);
                     match cmd.recv() {
-                        Ok(r) => req = r,
+                        Ok(()) => req = receive(),
                         Err(_) => break,
                     }
                     continue;
                 }
-                let _ = send.send(State::Starting);
+                publish(State::Starting);
                 let result = (|| -> Result<Option<Request>> {
                     let mut s = Output::open(&req)?;
                     let since = Instant::now();
-                    let _ = send.send(State::Playing(
+                    publish(State::Playing(
                         s.label.clone(),
                         s.rate,
                         since,
@@ -251,14 +277,14 @@ impl Engine {
                     ));
                     loop {
                         match cmd.recv_timeout(s.wait) {
-                            Ok(r) => return Ok(Some(r)),
+                            Ok(()) => return Ok(Some(receive())),
                             Err(RecvTimeoutError::Disconnected) => return Ok(None),
                             Err(RecvTimeoutError::Timeout) => (),
                         }
                         let before = (s.gate.quiet, s.meter.is_some());
                         s.fill()?;
                         if (s.gate.quiet, s.meter.is_some()) != before {
-                            let _ = send.send(State::Playing(
+                            publish(State::Playing(
                                 s.label.clone(),
                                 s.rate,
                                 since,
@@ -266,15 +292,17 @@ impl Engine {
                                 req.profile.adaptive && s.meter.is_none(),
                             ));
                         }
-                        if req.device.is_empty() && s.check.elapsed() >= Duration::from_secs(3) {
-                            s.check = Instant::now();
-                            if id(&endpoint("")?)? != s.key {
-                                return Ok(Some(Request {
-                                    device: String::new(),
-                                    profile: req.profile.clone(),
-                                    paused: false,
-                                    delay: req.delay,
-                                }));
+                        if let Some((devices, key)) = &s.follow {
+                            if s.check.elapsed() >= Duration::from_secs(3) {
+                                s.check = Instant::now();
+                                if id(&endpoint(devices, "")?)? != *key {
+                                    return Ok(Some(Request {
+                                        device: String::new(),
+                                        profile: req.profile.clone(),
+                                        paused: false,
+                                        delay: req.delay,
+                                    }));
+                                }
                             }
                         }
                     }
@@ -283,9 +311,9 @@ impl Engine {
                     Ok(Some(r)) => req = r,
                     Ok(None) => break,
                     Err(e) => {
-                        let _ = send.send(State::Waiting(e.to_string()));
+                        publish(State::Waiting(e.to_string()));
                         match cmd.recv_timeout(Duration::from_secs(req.delay as u64)) {
-                            Ok(r) => req = r,
+                            Ok(()) => req = receive(),
                             Err(RecvTimeoutError::Disconnected) => break 'restart,
                             Err(RecvTimeoutError::Timeout) => (),
                         }
@@ -293,14 +321,16 @@ impl Engine {
                 }
             }
         });
-        Self { tx, rx }
+        Self { tx, request, state }
     }
     pub fn apply(&self, c: &Config, suspended: bool) {
-        let _ = self.tx.send(Request {
+        if self.request.put(Request {
             device: c.device.clone(),
             profile: c.profile(),
             paused: c.paused || suspended,
             delay: c.delay(),
-        });
+        }) {
+            let _ = self.tx.try_send(());
+        }
     }
 }

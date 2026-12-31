@@ -1,6 +1,6 @@
 [package]
 name = "fermata"
-version = "2.0.1"
+version = "2.1.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/zaxchou/fermata"
@@ -8,7 +8,6 @@ description = "Native Windows audio keepalive utility"
 publish = false
 
 [dependencies]
-rustfft = "6"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 
@@ -35,7 +34,12 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
+[dev-dependencies]
+rustfft = "6"
+
 [profile.release]
 strip = true
-lto = "thin"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
 panic = "abort"

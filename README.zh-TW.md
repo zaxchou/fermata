@@ -11,26 +11,26 @@
 **Fermata** 是一款輕巧的 Windows 系統匣工具。喇叭或耳機一段時間沒有聲音就會自動休眠，重新播放時總是漏掉開頭嗎？Fermata 會持續傳送音量極低的訊號到指定裝置，讓它隨時能播放下一則通知、來電鈴聲或歌曲。
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.0.1/Fermata-2.0.1-win-x64.zip">下載 Windows x64 免安裝版 · 1.44 MiB</a></strong>
-  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.0.1">版本資訊</a>
-  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.0.1/Fermata-2.0.1-SHA256.txt">SHA-256</a>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-win-x64.zip">下載 Windows x64 免安裝版 · 237 KiB</a></strong>
+  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.1.0">版本資訊</a>
+  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-SHA256.txt">SHA-256</a>
 </p>
 
 <p align="center">
-  <img src="./native/screenshots/audio.png" width="660" alt="Fermata 在 Wine 的 48 kHz 預設輸出播放 −60 dBFS 粉紅噪音">
+  <img src="./native/screenshots/audio.png" width="424" alt="Fermata 在 Wine 的 預設輸出播放 −60 dBFS 粉紅噪音">
 </p>
 
 ## 開始使用
 
 1. 在 **Windows 10 22H2 或 Windows 11（x64）** 將 ZIP 解壓縮至固定資料夾。升級前請先結束舊版。
 2. **先調低音量**，尤其是戴著耳機時。執行 `Fermata.exe`，首次啟動會透過預設輸出播放 **−60 dBFS 粉紅噪音**。目前的免安裝版尚未加上數位簽章。
-3. 到 **Audio → Output device** 指定喇叭。之後即使把 Windows 的輸出切換到耳機，訊號也會留在喇叭。關閉視窗後，程式預設會留在系統匣。
+3. 按一下頂端的裝置名稱，指定喇叭。之後即使將 Windows 輸出切換到耳機，訊號也會留在喇叭。關閉視窗後，程式預設會留在系統匣。
 
 暫停其他音訊，等候超過裝置平常進入待機的時間，再播放一小段音樂，確認第一個音符是否完整。
 
 ## 適合常駐背景
 
-- **節省記憶體。** 約 1.64 MiB 的單一執行檔採用 Windows 原生介面與 WASAPI 共用模式，無須 Python 或 WebView2。預設的[粉紅噪音緩衝區](./native/src/main.rs)只需 1 MiB，會重複使用。隱藏視窗後會釋放山景快取，整個程式的記憶體用量可在側欄查看。
+- **節省記憶體。** 採用 Win32 與 WASAPI 共用模式，無須 Python 或 WebView2。在 44.1 或 48 kHz 下，預設的[粉紅噪音緩衝區](./native/src/signal.rs)僅占 32 KiB。啟用 **Settings → Start in tray** 可略過啟動時的視窗繪製。在 **Diagnostics** 可查看整個程式的記憶體用量。
 - **依裝置儲存設定。** 可選粉紅噪音、白噪音或正弦波，分別儲存喇叭與耳機的訊號和音量設定。指定裝置中斷連線時會自動重試，也能選擇跟隨系統預設輸出。
 - **播放時自動淡出。** 開啟此選項後，偵測到其他聲音時會降低訊號音量，安靜 3 秒後恢復。只讀取輸出峰值，不會錄音。
 - **隨手操作。** 支援登入時自動啟動、系統匣暫停與繼續、淺色與深色主題。應用程式介面提供簡體中文與英文。
@@ -39,7 +39,7 @@
 
 適合**長時間沒有聲音就待機**的裝置。無法更改固定關機計時器、摘下耳機時的感應機制或低電量關機設定。讓藍牙耳機保持喚醒可能縮短續航時間。
 
-如果仍然待機，可以一次調高一格音量，必要時再試定時脈衝。脈衝和正弦波可能聽得見。畫面擷取自 Wine 虛擬輸出，記憶體數字僅供參考。
+如果仍然待機，可以一次調高一格音量，必要時再試定時脈衝。脈衝和正弦波可能聽得見。畫面擷取自 Wine 虛擬輸出，記憶體用量依系統而異。
 
 ---
 

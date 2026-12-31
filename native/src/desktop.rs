@@ -1,4 +1,3 @@
-mod landscape;
 mod panel;
 use crate::{
     audio::{self, Engine, State},
@@ -27,6 +26,8 @@ const SHOW: u32 = WM_APP + 3;
 const POWER: u32 = WM_APP + 4;
 const MENU: u32 = WM_APP + 5;
 const CLOSE: u32 = WM_APP + 6;
+const RESIZED: u32 = WM_APP + 9;
+const AUDIO_CHANGED: u32 = WM_APP + 8;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 fn wide(v: &str) -> Vec<u16> {
     v.encode_utf16().chain([0]).collect()
@@ -89,7 +90,7 @@ impl App {
         match &self.state {
             State::Playing(n, rate, _, quiet, _) => (
                 if *quiet {
-                    c.text("有声，暂缓保活", "Other audio active")
+                    c.text("有声，暂缓保活", "Auto-faded")
                 } else {
                     c.text("保活中", "Active")
                 },
@@ -105,7 +106,7 @@ impl App {
     }
     fn target(&self) -> String {
         if self.c.device.is_empty() {
-            self.c.text("跟随系统默认输出", "System default").into()
+            self.c.text("系统默认输出", "System default").into()
         } else {
             self.c.name.clone()
         }
@@ -141,18 +142,7 @@ impl App {
         let c = &self.c;
         let p = c.profile();
         let tr = |z, e| c.text(z, e);
-        let on = |b| {
-            if b {
-                tr("开启", "On")
-            } else {
-                tr("关闭", "Off")
-            }
-        };
-        let wave = match p.wave {
-            Wave::Pink => tr("粉红噪声", "Pink noise"),
-            Wave::White => tr("白噪声", "White noise"),
-            Wave::Sine => tr("正弦波", "Sine wave"),
-        };
+        let fallback = p.adaptive && matches!(self.state, State::Playing(_, _, _, _, true));
         let (title, detail) = self.status();
         let pause = if c.paused {
             tr("继续", "Resume")
@@ -163,8 +153,7 @@ impl App {
         let mut row = |id, label: &str, value: String| rows.push((id, label.to_string(), value));
         match self.tab {
             0 => {
-                row(10, tr("输出设备", "Output device"), self.target());
-                row(11, tr("保活信号", "Signal"), wave.into());
+                row(11, tr("保活信号", "Signal"), String::new());
                 row(12, tr("信号电平", "Level"), format!("{} dBFS", p.db));
                 if p.wave == Wave::Sine {
                     row(13, tr("正弦频率", "Frequency"), format!("{} Hz", p.hz))
@@ -174,18 +163,16 @@ impl App {
                 row(
                     15,
                     tr("有声时自动淡出", "Auto fade"),
-                    if p.adaptive && matches!(self.state, State::Playing(_, _, _, _, true)) {
+                    if fallback {
                         tr("不支持检测，持续保活", "Meter unavailable · continuous")
-                    } else if p.adaptive {
-                        tr("自动淡出", "Fade out")
                     } else {
-                        tr("持续保活", "Continuous")
+                        ""
                     }
                     .into(),
                 );
             }
             1 => {
-                row(20, tr("定时脉冲", "Periodic pulse"), on(p.pulse).into());
+                row(20, tr("定时脉冲", "Periodic pulse"), String::new());
                 row(21, tr("脉冲间隔", "Interval"), format!("{} s", p.interval));
                 row(
                     22,
@@ -204,16 +191,8 @@ impl App {
                 );
             }
             2 => {
-                row(
-                    30,
-                    tr("登录时自动启动", "Start at sign-in"),
-                    on(self.login).into(),
-                );
-                row(
-                    31,
-                    tr("启动时隐藏窗口", "Start in tray"),
-                    on(c.hidden).into(),
-                );
+                row(30, tr("登录时自动启动", "Start at sign-in"), String::new());
+                row(31, tr("启动时隐藏窗口", "Start in tray"), String::new());
                 row(
                     32,
                     tr("关闭窗口时", "On window close"),
@@ -224,8 +203,12 @@ impl App {
                     }
                     .into(),
                 );
-                row(33, tr("深色模式", "Dark mode"), on(c.dark).into());
-                row(34, "语言  /  Language", tr("简体中文", "English").into());
+                row(33, tr("深色模式", "Dark mode"), String::new());
+                row(
+                    34,
+                    tr("语言  /  Language", "Language"),
+                    tr("简体中文", "English").into(),
+                );
             }
             _ => {
                 let elapsed = if let State::Playing(_, _, start, _, _) = self.state {
@@ -261,7 +244,18 @@ impl App {
             v.dark = c.dark;
             v.english = c.english;
             v.tab = self.tab;
-            v.title = title.into();
+            v.title = match &self.state {
+                State::Playing(n, rate, ..) => {
+                    let mode = if c.device.is_empty() && n != "Out: default" {
+                        tr("默认 · ", "Default · ")
+                    } else {
+                        ""
+                    };
+                    format!("{title}  ·  {mode}{} kHz", *rate as f64 / 1000.)
+                }
+                State::Waiting(_) => format!("{title}  ·  {} s", c.delay()),
+                _ => title.into(),
+            };
             v.detail = match &self.state {
                 State::Playing(n, ..) if n == "Out: default" && c.device.is_empty() => {
                     tr("系统默认输出", "System default").into()
@@ -270,15 +264,6 @@ impl App {
                 State::Waiting(_) => self.target(),
                 _ => detail,
             };
-            v.signal = match &self.state {
-                State::Playing(_, rate, ..) => {
-                    format!("{} Hz    ·    {}    ·    {} dBFS", rate, wave, p.db)
-                }
-                State::Waiting(_) => {
-                    format!("{}  ·  {} s", tr("重试间隔", "Retry interval"), c.delay())
-                }
-                _ => format!("{}    ·    {} dBFS", wave, p.db),
-            };
             v.wave = p.wave.clone() as usize;
             v.db = p.db;
             v.paused = c.paused;
@@ -286,11 +271,13 @@ impl App {
             v.login = self.login;
             v.pulse = p.pulse;
             v.hidden = c.hidden;
-            v.fallback = p.adaptive && matches!(self.state, State::Playing(_, _, _, _, true));
+            v.fallback = fallback;
             v.active = matches!(self.state, State::Playing(..));
             v.pause = pause.into();
             v.rows = rows;
-            v.stats.clone_from(&self.stats);
+            if self.tab == 3 {
+                v.stats.clone_from(&self.stats);
+            }
         });
     }
     unsafe fn act(&mut self, h: HWND, id: usize) -> bool {
@@ -359,6 +346,7 @@ impl App {
             5 => c.paused = !c.paused,
             6 => return false,
             10 => {
+                let _com = audio::Com::init().ok();
                 let Ok(list) = audio::devices() else {
                     alert(h, c.text("无法读取输出设备", "Cannot list audio devices"));
                     return true;
@@ -543,6 +531,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
             }
             0
         }
+        WM_SIZE => {
+            PostMessageW(h, RESIZED, 0, 0);
+            DefWindowProcW(h, m, w, l)
+        }
         WM_PAINT => {
             panel::paint(h);
             0
@@ -632,10 +624,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
         _ => DefWindowProcW(h, m, w, l),
     }
 }
-unsafe fn reveal(h: HWND) {
+unsafe fn reveal(h: HWND, app: &mut App) {
+    // WM_PAINT may run synchronously inside ShowWindow.
+    app.login = login();
+    app.update();
+    theme(h, app.c.dark);
     ShowWindow(h, SW_RESTORE);
     SetForegroundWindow(h);
-    SetTimer(h, 1, 1000, None);
 }
 unsafe fn tray_menu(h: HWND, app: &App) {
     let menu = CreatePopupMenu();
@@ -683,7 +678,6 @@ unsafe fn tray_menu(h: HWND, app: &App) {
 }
 pub fn run() {
     unsafe {
-        let _com = audio::Com::init().ok();
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let name = wide("FermataRust");
         let mutex = CreateMutexW(null(), 0, wide("Local\\FermataRust").as_ptr());
@@ -768,7 +762,6 @@ pub fn run() {
             alert(h, c.text("无法打开窗口", "Could not open window"));
             return;
         }
-        theme(h, c.dark);
         RESTART.store(
             RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
             Ordering::Relaxed,
@@ -782,43 +775,52 @@ pub fn run() {
             hIcon: icon,
             ..zeroed()
         };
+        let window = h as usize;
         let mut app = App {
             c,
             path,
             state: State::Starting,
-            engine: Engine::start(),
+            engine: Engine::start(move || {
+                PostMessageW(window as HWND, AUDIO_CHANGED, 0, 0);
+            }),
             tab: 0,
             suspended: false,
-            login: login(),
+            login: false,
             sample: (Instant::now(), 0),
             stats: String::new(),
         };
         app.engine.apply(&app.c, false);
-        app.measure();
-        app.update();
         let minimized = std::env::args_os().any(|a| a == "--minimized");
         if !app.c.hidden && !minimized {
-            reveal(h)
-        } else {
-            SetTimer(h, 1, 5000, None);
+            reveal(h, &mut app)
         }
         let mut msg = zeroed();
         let mut attached = false;
         let mut prev = String::new();
+        let mut measuring = false;
+        let mut refresh_tray = true;
         loop {
-            let (title, detail) = app.status();
-            let tip = format!("Fermata · {title} · {detail}");
-            if !attached || tip != prev {
-                tray.szTip = [0; 128];
-                for (a, b) in tray.szTip[..127].iter_mut().zip(tip.encode_utf16()) {
-                    *a = b
+            if refresh_tray {
+                let (title, detail) = app.status();
+                let tip = format!("Fermata · {title} · {detail}");
+                if !attached || tip != prev {
+                    tray.szTip = [0; 128];
+                    for (a, b) in tray.szTip[..127].iter_mut().zip(tip.encode_utf16()) {
+                        *a = b
+                    }
+                    attached =
+                        Shell_NotifyIconW(if attached { NIM_MODIFY } else { NIM_ADD }, &tray) != 0;
+                    if !attached && IsWindowVisible(h) == 0 {
+                        reveal(h, &mut app)
+                    }
+                    if !attached {
+                        SetTimer(h, 2, 5000, None);
+                    } else {
+                        KillTimer(h, 2);
+                    }
+                    prev = tip;
                 }
-                attached =
-                    Shell_NotifyIconW(if attached { NIM_MODIFY } else { NIM_ADD }, &tray) != 0;
-                if !attached && IsWindowVisible(h) == 0 {
-                    reveal(h)
-                }
-                prev = tip;
+                refresh_tray = false;
             }
             if GetMessageW(&mut msg, null_mut(), 0, 0) <= 0 {
                 break;
@@ -835,10 +837,7 @@ pub fn run() {
                 }
             }
             match msg.message {
-                SHOW => {
-                    app.login = login();
-                    reveal(h)
-                }
+                SHOW => reveal(h, &mut app),
                 MENU => tray_menu(h, &app),
                 READD => attached = false,
                 CLOSE => {
@@ -846,8 +845,9 @@ pub fn run() {
                         break;
                     }
                     ShowWindow(h, SW_HIDE);
-                    landscape::release();
-                    SetTimer(h, 1, 5000, None);
+                    // Keep the selected page in App, discard its strings and hit state.
+                    VIEW.with_borrow_mut(|v| *v = panel::View::default());
+                    app.stats = String::new();
                 }
                 POWER => {
                     app.suspended = msg.wParam == 4;
@@ -867,31 +867,49 @@ pub fn run() {
                         v.hover = 0;
                     });
                 }
-                WM_TIMER => {
-                    if IsWindowVisible(h) != 0 && IsIconic(h) == 0 {
-                        app.measure()
-                    }
+                WM_TIMER if msg.wParam == 2 => {
+                    refresh_tray = !attached;
+                    continue;
                 }
+                WM_TIMER if msg.wParam == 1 => (),
+                AUDIO_CHANGED | RESIZED => (),
                 _ => {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                     continue;
                 }
             }
-            let mut full = msg.message != WM_TIMER;
-            while let Ok(state) = app.engine.rx.try_recv() {
-                full = true;
-                app.state = state
-            }
-            app.update();
-            if IsWindowVisible(h) != 0 && IsIconic(h) == 0 {
-                if full {
-                    InvalidateRect(h, null(), 0);
+            // The worker wakes this loop on state changes. Only live diagnostics need a clock.
+            let visible = IsWindowVisible(h) != 0 && IsIconic(h) == 0;
+            let diagnostics = visible && app.tab == 3;
+            let tick = msg.message == WM_TIMER;
+            if diagnostics != measuring {
+                measuring = diagnostics;
+                if diagnostics {
+                    app.sample = (Instant::now(), 0);
+                    SetTimer(h, 1, 1000, None);
+                    app.measure();
                 } else {
-                    panel::invalidate(h, 20, 448, 154, 57);
-                    if app.tab == 3 {
-                        panel::invalidate(h, 474, 279, 310, 36);
-                    }
+                    KillTimer(h, 1);
+                }
+            } else if tick && diagnostics {
+                app.measure();
+            }
+            let mut changed = false;
+            if let Some(state) = app.engine.state.take() {
+                changed = true;
+                app.state = state;
+            }
+            if !changed && (msg.message == AUDIO_CHANGED || (tick && !diagnostics)) {
+                continue;
+            }
+            refresh_tray = changed || !tick;
+            if visible && (msg.message != SHOW || changed || diagnostics) {
+                app.update();
+                if tick && !changed {
+                    panel::invalidate_stats(h);
+                } else {
+                    InvalidateRect(h, null(), 0);
                 }
             }
         }

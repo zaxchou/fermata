@@ -1,0 +1,18 @@
+Fermata 2.1.0  ·  Windows 10 22H2 / Windows 11 x64
+
+1. 先在托盘退出旧版，将新文件解压到固定目录。新版沿用 2.0.1 的配置，未进行数字签名。
+2. 先调低音量，特别是使用耳机时。运行 Fermata.exe 后，默认向系统输出发送 −60 dBFS 的粉红噪声。点击顶部的设备名可以固定到音箱。
+3. 希望尽量降低常驻占用时，打开「设置 → 启动时隐藏窗口」。右击托盘图标退出，再重新运行。也可用 Fermata.exe --minimized 直接启动到托盘。
+4. 单击托盘图标打开界面。右击可暂停、继续、重连或退出。关闭窗口默认隐藏到托盘。设置自动保存至 %APPDATA%\FermataRust\settings.json。
+5. 暂停音乐，等待超过音箱平时的待机时间，再检查是否仍有声音。此工具适用于因静音进入待机的设备，无法阻止定时关机或低电量关机，也无法打开已关机的音箱。保持唤醒会消耗电池。
+
+缓存更小，48 kHz 下噪声约每 0.34 秒循环一次。信号和脉冲有可能听得见，建议从低音量开始。
+真实蓝牙设备、整夜运行及 Windows 原生性能仍需验证。
+
+Exit the old version first and extract the files to a permanent location. This unsigned build shares settings with 2.0.1.
+Lower your volume before launching Fermata.exe. Pink noise starts at −60 dBFS by default. Click the device name to select your speaker.
+For the smallest footprint, turn on Settings → Start in tray and restart, or launch Fermata.exe --minimized.
+Click the tray icon for settings. Right-click to pause, resume, reconnect or quit.
+The shorter noise loop repeats about every 0.34 s at 48 kHz. Signals and pulses can be audible.
+Fermata helps with silence-triggered standby. It cannot turn a powered-off device back on. Battery life may decrease.
+Project  https://github.com/zaxchou/fermata

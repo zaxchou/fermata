@@ -112,6 +112,17 @@ impl Config {
         fs::create_dir_all(p.parent().unwrap())?;
         let tmp = p.with_extension("tmp");
         fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        // A concurrent reader can briefly prevent Windows from replacing the file.
+        // Retry only access/sharing errors, keeping the old settings intact.
+        #[cfg(windows)]
+        for delay in [5, 15, 40] {
+            match fs::rename(&tmp, p) {
+                Err(e) if matches!(e.raw_os_error(), Some(5 | 32)) => {
+                    std::thread::sleep(std::time::Duration::from_millis(delay));
+                }
+                result => return result,
+            }
+        }
         fs::rename(tmp, p)
     }
 }
@@ -159,5 +170,27 @@ mod tests {
         assert!(d.profile().pulse);
         fs::remove_file(&path).unwrap();
         fs::remove_dir(path.parent().unwrap()).unwrap()
+    }
+    #[cfg(windows)]
+    #[test]
+    fn save_while_reader_closes() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let path = std::env::temp_dir().join(format!("fermata-reader-{}.json", std::process::id()));
+        let mut c = Config::default();
+        c.save(&path).unwrap();
+        let reader = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ, without FILE_SHARE_DELETE
+            .open(&path)
+            .unwrap();
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            drop(reader);
+        });
+        c.edit().adaptive = true;
+        c.save(&path).unwrap();
+        thread.join().unwrap();
+        assert!(Config::load(&path, false).unwrap().profile().adaptive);
+        fs::remove_file(path).unwrap();
     }
 }

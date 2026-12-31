@@ -1,27 +1,37 @@
-# Fermata 2.0.1 · Windows x64
+# Fermata 2.1.0 · Windows x64
 
 Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持唤醒。使用 Rust、Win32 和 WASAPI 共享模式。便携版面向 Windows 10 22H2 和 Windows 11 x64，无需 Python、WebView2 或管理员权限。
 
 [English quick start](#english-quick-start) · [验证记录](#验证记录) · [从源码构建](#从源码构建)
 
-## 2.0.1 界面更新
+## 减少后台占用
 
-- 左侧切换音频、定时脉冲、偏好设置和诊断，右侧顶部显示当前输出和暂停按钮。点击信号类型即可切换。电平旁的 − 和 + 逐档调整，点击数值打开完整列表。
-- 明暗主题使用不同的山景。图案在本地生成，隐藏到托盘时释放缓存。切换主题可在「偏好设置」中完成。
-- 修正连续切换页面和点击时的操作顺序，键盘操作后保留焦点。沿用 2.0.0 的设置和音频引擎。升级时请先退出旧进程，再替换原路径下的 Fermata.exe。
+先调低音量并选好要保活的设备。打开「设置 → 启动时隐藏窗口」，退出后重新启动，程序会直接进入托盘。也可以运行 `Fermata.exe --minimized`。右击托盘图标即可暂停、继续、重连或退出。
 
-[浅色界面](screenshots/light.png) · [深色界面](screenshots/audio.png)
+- 直接进入托盘会跳过设置页的构建和绘制。打开窗口后，系统可能保留字体和图形缓存。只在「诊断」页可见时刷新 CPU 和内存数据。
+- 44.1 和 48 kHz 下，默认噪声表占 32 KiB。使用 16 位整数保存归一化波形，播放时恢复为浮点信号。采样率更高时表长按频率分辨率调整。循环周期比 2.0.1 短，48 kHz 下约 0.34 秒。音量调高后可能听到重复感。
+- 正弦波和定时脉冲按帧生成。快速更改配置时，音频线程只保留下一份待处理的设置。暂停时线程等待下一次指令。
+- 首次启动默认仍显示界面。选择登录启动后，请保持程序路径不变。
+
+## 界面变化
+
+- 兼容 2.0.1 的配置。升级前先从托盘退出旧版，再运行新版。
+- 窗口内容区在 100% 缩放下为 424 × 358 像素。点击顶部设备名切换输出，右侧按钮暂停或继续。这两个操作在所有页面都可用。
+- 在「音频」中切换信号。电平旁的 − 和 + 逐档调整，点击数值打开完整列表。明暗模式、语言和退出按钮在「设置」中。
+- 已移除山景绘制和缓存。音频状态变化时通知界面，仅在「诊断」页可见时定时采集 CPU 和内存读数。
+
+[浅色界面](screenshots/light.png) · [深色界面](screenshots/audio.png) · [English](../assets/readme/audio-en.png)
 
 ## 快速使用
 
 1. 退出旧版。如果旧版启用了登录启动，先在旧版关闭该选项。将压缩包解压到固定目录。
 2. 先调低系统音量，再运行 Fermata.exe。首次启动会在默认输出发送 −60 dBFS 粉红噪声。实际听感取决于设备和音量，耳机尤其需要注意。
-3. 打开「音频 → 输出设备」，选择目标音箱。选择具体设备后，断开时会等待该端点，重新配对后可能需要重新选择。选择「跟随系统默认输出」时，系统切到耳机也会跟随。
+3. 点击窗口顶部的设备名，选择目标音箱。选择具体设备后，断开时会等待该端点，重新配对后可能需要重新选择。选择「跟随系统默认输出」时，系统切到耳机也会跟随。
 4. 设置即时生效并自动保存。单击托盘图标打开窗口，右击可暂停、继续、重连或退出。默认关闭窗口或按 Esc 隐藏到托盘，再次运行会唤回已有窗口。支持 Tab、方向键和回车。启动参数 --minimized 可直接进托盘。
 
 ![深色模式音频页](screenshots/audio.png)
 
-上图来自 Wine 虚拟音频设备。截图中的 CPU、内存读数仅代表当时的测试环境。
+截图来自 Wine 虚拟音频设备。诊断页中的 CPU 和内存读数仅代表当时的测试环境。
 
 ## 音频与脉冲
 
@@ -30,7 +40,7 @@ Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持�
 - 脉冲默认关闭。仅在常规信号无效时尝试，默认每 120 秒发送一次 90 Hz、350 ms、峰值 −32 dBFS 的脉冲。脉冲可能听得见。调整前先降低音量。
 - 默认输出和各固定设备各有一份信号、脉冲和淡出设置。跟随默认输出时共用一份配置。暂停状态跨重启保留。
 
-[脉冲页](screenshots/pulse.png) · [偏好设置](screenshots/prefs.png) · [诊断页](screenshots/stats.png)
+[脉冲页](screenshots/pulse.png) · [设置](screenshots/prefs.png) · [诊断页](screenshots/stats.png)
 
 ## 设置和排查
 
@@ -40,7 +50,9 @@ Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持�
 
 ## 验证记录
 
-本次 x64 GNU 发行构建在 Linux 交叉编译。8 项单元测试在 Linux 和 Wine 下通过。Wine 下还通过了 Windows 窗口集成测试，并使用虚拟输出验证 48 kHz 播放、设备切换、配置保存、托盘与登录启动项的写入和移除。未进行数字签名。
+本次 x64 GNU 正式构建在 Linux 交叉编译。11 项跨平台单元测试在 Linux 和 Wine 下通过。Wine 下还通过了 Windows 文件占用重试测试和窗口集成测试，覆盖连续点击、切换页面、键盘焦点、配置保存和托盘恢复。虚拟输出测试使用 48 kHz 采样率。未进行数字签名。
+
+可单独运行 `cargo test --release --locked --bin fermata offline_26_hours -- --ignored --nocapture`。这项离线测试在 48 kHz 下生成相当于 26 小时的粉红噪声和周期脉冲，检查脉冲次数、峰值和均方根。它不经过 Windows 音频设备，也不测量整机稳定性。
 
 Windows 真机仍需验证以下行为。
 
@@ -64,6 +76,6 @@ cargo build --release --locked
 
 ## English quick start
 
-Choose an output in the Audio tab. Select Pink, White or Sine directly. Use the minus and plus buttons to step through levels, or click the value to open the list. Change appearance and language in Preferences.
+Fermata 2.1.0 shares settings with 2.0.1. For the smallest footprint, configure the speaker once, enable Start in tray under Settings and restart. The --minimized flag also skips initial window rendering. At 48 kHz, the default noise table uses 32 KiB and repeats every 0.34 seconds. Higher playback levels can make the repetition audible. Click the device name at the top of any tab to choose an output. Select Pink, White or Sine directly. Use the minus and plus buttons to step through levels, or click the value to open the list. Change appearance and language in Settings. CPU and memory readings refresh only while Diagnostics is visible.
 
-Extract the archive to a permanent folder, exit the previous version, lower your output volume and run Fermata.exe. The first launch plays pink noise at −60 dBFS on the default endpoint. Pin a speaker in Audio to avoid following a switch to headphones. Sine tones and periodic pulses can be audible. Fade out uses the output peak meter and falls back to continuous playback if unavailable. Left-click the tray icon to open settings, right-click for quick actions. Disable start at sign-in before moving or deleting the executable. Settings live in %APPDATA%\FermataRust. This unsigned x64 build was tested under Wine with a virtual output. Physical Bluetooth standby and native Windows performance remain unverified.
+Extract the archive to a permanent folder, exit the previous version, lower your output volume and run Fermata.exe. The first launch plays pink noise at −60 dBFS on the default endpoint. Pin a speaker in the header to avoid following a switch to headphones. Sine tones and periodic pulses can be audible. Fade out uses the output peak meter and falls back to continuous playback if unavailable. Left-click the tray icon to open settings, right-click for quick actions. Disable start at sign-in before moving or deleting the executable. Settings live in %APPDATA%\FermataRust. This unsigned x64 build was tested under Wine with a virtual output. Physical Bluetooth standby and native Windows performance remain unverified.
