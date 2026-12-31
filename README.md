@@ -11,7 +11,7 @@
 **Fermata** is a lightweight Windows tray app for Bluetooth speakers, headphones and USB DACs that enter standby after a period of silence. It sends a very quiet signal to one output so your speaker or headphones can stay ready for the next call, notification or song.
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Download for Windows x64 · 274 KiB</a></strong>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Download for Windows x64 · 275 KiB</a></strong>
   · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">Release notes</a>
   · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>

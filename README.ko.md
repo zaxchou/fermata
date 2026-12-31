@@ -11,7 +11,7 @@
 **Fermata**는 Windows 시스템 트레이에서 실행되는 가벼운 도구입니다. 한동안 소리가 없으면 스피커나 헤드폰이 절전 모드로 들어가서 다음 알림음이나 노래의 첫 부분을 놓칠 때 유용합니다. 선택한 장치에 아주 작은 소리를 보내 다음 재생에 대비합니다.
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Windows x64 다운로드 · 274 KiB</a></strong>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Windows x64 다운로드 · 275 KiB</a></strong>
   · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">릴리스 노트</a>
   · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>

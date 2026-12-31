@@ -5,6 +5,7 @@ use std::{
     io::{Read, Write},
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
+        fs::OpenOptionsExt,
         process::CommandExt,
     },
     path::{Path, PathBuf},
@@ -52,16 +53,8 @@ fn system_tool(name: &str) -> Option<Command> {
     Some(command)
 }
 
-fn run(mut command: Command, input: Option<Vec<u8>>, limit: usize) -> Option<Vec<u8>> {
-    if input.is_some() {
-        command.stdin(Stdio::piped());
-    }
+fn run(mut command: Command, limit: usize) -> Option<Vec<u8>> {
     let mut child = command.spawn().ok()?;
-    // Drain stdout while writing the ZIP to avoid pipe backpressure.
-    let writer = input.map(|bytes| {
-        let mut pipe = child.stdin.take().unwrap();
-        thread::Builder::new().spawn(move || pipe.write_all(&bytes))
-    });
     let mut bytes = Vec::new();
     let read = child
         .stdout
@@ -73,9 +66,6 @@ fn run(mut command: Command, input: Option<Vec<u8>>, limit: usize) -> Option<Vec
         let _ = child.kill();
     }
     let status = child.wait().ok()?;
-    if let Some(writer) = writer {
-        writer.ok()?.join().ok()?.ok()?;
-    }
     (read.is_ok() && status.success() && !bytes.is_empty() && bytes.len() <= limit).then_some(bytes)
 }
 
@@ -100,7 +90,7 @@ fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
         concat!("Fermata/", env!("CARGO_PKG_VERSION")),
         url,
     ]);
-    run(curl, None, limit).ok_or(Error::Network)
+    run(curl, limit).ok_or(Error::Network)
 }
 
 // Loading bcrypt and version at process startup increases the tray working set.
@@ -181,16 +171,45 @@ fn sha256(bytes: &[u8]) -> Result<String> {
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn unpack(release: &Release, zip: Vec<u8>) -> Result<Vec<u8>> {
-    if zip.len() != release.size || sha256(&zip)? != release.digest {
+fn unpack(release: &Release, mut zip: Vec<u8>) -> Result<Vec<u8>> {
+    if zip.len() != release.size {
         return Err(Error::Integrity);
     }
-    let mut tar = system_tool("tar.exe").ok_or(Error::Unpack)?;
-    // Print only the expected entry. No paths from the ZIP are written to disk.
-    tar.args(["-xOf", "-", "Fermata.exe"]);
-    run(tar, Some(zip), MAX_EXE)
-        .filter(|v| v.starts_with(b"MZ"))
-        .ok_or(Error::Unpack)
+    // Windows inbox tar cannot reliably locate ZIP entries on a non-seekable
+    // pipe. Pass a file path, but keep extraction on bounded stdout.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("Fermata-{}-{stamp}.zip", std::process::id()));
+    let file = fs::File::create_new(&path).map_err(|_| Error::Unpack)?;
+    let result = (|| {
+        let mut file = file;
+        file.write_all(&zip).map_err(|_| Error::Unpack)?;
+        drop(file);
+        // Deny writes and deletion from verification through tar's exit.
+        let locked = fs::File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&path)
+            .map_err(|_| Error::Unpack)?;
+        zip.clear();
+        (&locked)
+            .take(release.size as u64 + 1)
+            .read_to_end(&mut zip)
+            .map_err(|_| Error::Unpack)?;
+        if zip.len() != release.size || sha256(&zip)? != release.digest {
+            return Err(Error::Integrity);
+        }
+        drop(zip);
+        let mut tar = system_tool("tar.exe").ok_or(Error::Unpack)?;
+        tar.arg("-xOf").arg(&path).arg("Fermata.exe");
+        run(tar, MAX_EXE)
+            .filter(|v| v.starts_with(b"MZ"))
+            .ok_or(Error::Unpack)
+    })();
+    let _ = fs::remove_file(path);
+    result
 }
 
 pub fn start(download: Option<Release>) -> std::io::Result<Job> {

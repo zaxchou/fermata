@@ -11,7 +11,7 @@
 **Fermata** es una aplicación ligera para la bandeja del sistema de Windows. Si tus altavoces o auriculares entran en reposo durante las pausas, puedes perderte una notificación o el inicio de una canción. Fermata envía una señal de volumen muy bajo a la salida que elijas para mantenerla activa.
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Descargar para Windows x64 · 274 KiB</a></strong>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Descargar para Windows x64 · 275 KiB</a></strong>
   · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">Notas de la versión</a>
   · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>

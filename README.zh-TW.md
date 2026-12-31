@@ -11,7 +11,7 @@
 **Fermata** 是一款輕巧的 Windows 系統匣工具。喇叭或耳機一段時間沒有聲音就會自動休眠，重新播放時總是漏掉開頭嗎？Fermata 會持續傳送音量極低的訊號到指定裝置，讓它隨時能播放下一則通知、來電鈴聲或歌曲。
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">下載 Windows x64 免安裝版 · 274 KiB</a></strong>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">下載 Windows x64 免安裝版 · 275 KiB</a></strong>
   · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">版本資訊</a>
   · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>

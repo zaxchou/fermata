@@ -11,7 +11,7 @@
 **Fermata** は Windows の通知領域で動く軽量ツールです。無音が続くと機器がスリープして、次の通知音や曲の出だしが聞こえないときに役立ちます。選んだ出力にごく小さな音を送り、すぐに再生できる状態を保ちます。
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Windows x64 版をダウンロード · 274 KiB</a></strong>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Windows x64 版をダウンロード · 275 KiB</a></strong>
   · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">リリースノート</a>
   · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>

@@ -11,7 +11,7 @@
 **Fermata** 是一款轻量的 Windows 托盘工具，适合一段时间没声音就会待机的蓝牙音箱、耳机和 USB DAC。它向你选定的设备发送极低音量的信号，让设备在播放间隙保持唤醒，减少唤醒延迟造成的漏音。
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">下载 Windows x64 便携版 · 274 KiB</a></strong>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">下载 Windows x64 便携版 · 275 KiB</a></strong>
   · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">版本说明</a>
   · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>
