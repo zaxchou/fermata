@@ -13,10 +13,14 @@ use std::{
     thread,
 };
 use windows_sys::Win32::{
-    Foundation::CloseHandle,
+    Foundation::{CloseHandle, FreeLibrary, HMODULE},
     Security::Cryptography::*,
     Storage::FileSystem::*,
-    System::{SystemInformation::GetSystemDirectoryW, Threading::*},
+    System::{
+        LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32},
+        SystemInformation::GetSystemDirectoryW,
+        Threading::*,
+    },
 };
 
 const API: &str = "https://api.github.com/repos/zaxchou/fermata/releases/latest";
@@ -99,14 +103,68 @@ fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     run(curl, None, limit).ok_or(Error::Network)
 }
 
+// Loading bcrypt and version at process startup increases the tray working set.
+// Resolve only system DLLs, and release our reference after each operation.
+struct Library(HMODULE);
+
+impl Library {
+    fn load(name: &str) -> Option<Self> {
+        let dll = unsafe {
+            LoadLibraryExW(
+                wide(Path::new(name)).as_ptr(),
+                null_mut(),
+                LOAD_LIBRARY_SEARCH_SYSTEM32,
+            )
+        };
+        if dll.is_null() {
+            None
+        } else {
+            Some(Self(dll))
+        }
+    }
+
+    // SAFETY: T must match the exported Win32 ABI and must not outlive this module.
+    unsafe fn symbol<T: Copy>(&self, name: &std::ffi::CStr) -> Option<T> {
+        let f = GetProcAddress(self.0, name.as_ptr().cast())?;
+        Some(std::mem::transmute_copy(&f))
+    }
+}
+impl Drop for Library {
+    fn drop(&mut self) {
+        unsafe {
+            FreeLibrary(self.0);
+        }
+    }
+}
+
 fn sha256(bytes: &[u8]) -> Result<String> {
     let mut digest = [0; 32];
     unsafe {
+        let lib = Library::load("bcrypt.dll").ok_or(Error::Integrity)?;
+        type Open =
+            unsafe extern "system" fn(*mut BCRYPT_ALG_HANDLE, *const u16, *const u16, u32) -> i32;
+        type Hash = unsafe extern "system" fn(
+            BCRYPT_ALG_HANDLE,
+            *const u8,
+            u32,
+            *const u8,
+            u32,
+            *mut u8,
+            u32,
+        ) -> i32;
+        type Close = unsafe extern "system" fn(BCRYPT_ALG_HANDLE, u32) -> i32;
+        let open: Open = lib
+            .symbol(c"BCryptOpenAlgorithmProvider")
+            .ok_or(Error::Integrity)?;
+        let hash: Hash = lib.symbol(c"BCryptHash").ok_or(Error::Integrity)?;
+        let close: Close = lib
+            .symbol(c"BCryptCloseAlgorithmProvider")
+            .ok_or(Error::Integrity)?;
         let mut alg = null_mut();
-        if BCryptOpenAlgorithmProvider(&mut alg, BCRYPT_SHA256_ALGORITHM, null(), 0) != 0 {
+        if open(&mut alg, BCRYPT_SHA256_ALGORITHM, null(), 0) != 0 {
             return Err(Error::Integrity);
         }
-        let status = BCryptHash(
+        let status = hash(
             alg,
             null(),
             0,
@@ -115,7 +173,7 @@ fn sha256(bytes: &[u8]) -> Result<String> {
             digest.as_mut_ptr(),
             32,
         );
-        BCryptCloseAlgorithmProvider(alg, 0);
+        close(alg, 0);
         if status != 0 {
             return Err(Error::Integrity);
         }
@@ -155,15 +213,32 @@ fn wide(path: &Path) -> Vec<u16> {
 fn has_version(path: &Path, [major, minor, patch]: Version) -> bool {
     let path = wide(path);
     unsafe {
-        let n = GetFileVersionInfoSizeW(path.as_ptr(), null_mut());
+        use std::ffi::c_void;
+        type Size = unsafe extern "system" fn(*const u16, *mut u32) -> u32;
+        type Get = unsafe extern "system" fn(*const u16, u32, u32, *mut c_void) -> i32;
+        type Query =
+            unsafe extern "system" fn(*const c_void, *const u16, *mut *mut c_void, *mut u32) -> i32;
+        let Some(lib) = Library::load("version.dll") else {
+            return false;
+        };
+        let Some(size) = lib.symbol::<Size>(c"GetFileVersionInfoSizeW") else {
+            return false;
+        };
+        let Some(get) = lib.symbol::<Get>(c"GetFileVersionInfoW") else {
+            return false;
+        };
+        let Some(query) = lib.symbol::<Query>(c"VerQueryValueW") else {
+            return false;
+        };
+        let n = size(path.as_ptr(), null_mut());
         if n == 0 || n > 1 << 20 {
             return false;
         }
         let mut data = vec![0u8; n as usize];
         let mut block = null_mut();
         let mut len = 0;
-        if GetFileVersionInfoW(path.as_ptr(), 0, n, data.as_mut_ptr().cast()) == 0
-            || VerQueryValueW(
+        if get(path.as_ptr(), 0, n, data.as_mut_ptr().cast()) == 0
+            || query(
                 data.as_ptr().cast(),
                 windows_sys::core::w!("\\"),
                 &mut block,
