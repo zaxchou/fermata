@@ -11,9 +11,9 @@
 **Fermata** es una aplicación ligera para la bandeja del sistema de Windows. Si tus altavoces o auriculares entran en reposo durante las pausas, puedes perderte una notificación o el inicio de una canción. Fermata envía una señal de volumen muy bajo a la salida que elijas para mantenerla activa.
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-win-x64.zip">Descargar para Windows x64 · 237 KiB</a></strong>
-  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.1.0">Notas de la versión</a>
-  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-SHA256.txt">SHA-256</a>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Descargar para Windows x64 · 274 KiB</a></strong>
+  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">Notas de la versión</a>
+  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -34,6 +34,7 @@ Para comprobarlo, detén las demás reproducciones y espera más de lo que suele
 - **Un perfil por salida.** Elige ruido rosa, ruido blanco o un tono sinusoidal y guarda el nivel de cada dispositivo. Si se desconecta, Fermata intenta reconectarlo. También puedes seguir la salida predeterminada de Windows.
 - **Atenuación automática opcional.** Al detectar otro sonido, reduce la señal y la recupera tras tres segundos de silencio. Solo lee el nivel de pico de la salida, sin grabar audio.
 - **Control desde la bandeja.** Puedes iniciar la aplicación al entrar en Windows, pausar y reanudar la señal y elegir el tema claro u oscuro. La interfaz está disponible en inglés y chino simplificado.
+- **Actualizaciones.** Si usas la versión 2.1.0 o una anterior, actualiza manualmente una vez. Después, elige **Check for updates** en los ajustes o en el menú de la bandeja. Activa **Auto-update** para buscar nuevas versiones estables a diario, instalarlas y reiniciar la aplicación automáticamente. Esta opción está desactivada por defecto.
 
 ## Compatibilidad
 

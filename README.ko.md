@@ -11,9 +11,9 @@
 **Fermata**는 Windows 시스템 트레이에서 실행되는 가벼운 도구입니다. 한동안 소리가 없으면 스피커나 헤드폰이 절전 모드로 들어가서 다음 알림음이나 노래의 첫 부분을 놓칠 때 유용합니다. 선택한 장치에 아주 작은 소리를 보내 다음 재생에 대비합니다.
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-win-x64.zip">Windows x64 다운로드 · 237 KiB</a></strong>
-  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.1.0">릴리스 노트</a>
-  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-SHA256.txt">SHA-256</a>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Windows x64 다운로드 · 274 KiB</a></strong>
+  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">릴리스 노트</a>
+  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -34,6 +34,7 @@
 - **장치별 설정.** 핑크 노이즈, 화이트 노이즈, 사인파 중 하나를 선택하고 레벨을 저장하세요. 지정한 장치의 연결이 끊기면 재연결을 시도합니다. Windows 기본 출력을 따라갈 수도 있습니다.
 - **재생 중 자동 페이드아웃.** 이 기능을 켜면 다른 소리가 감지될 때 신호를 줄이고 3초간 조용하면 다시 복원합니다. 출력의 피크 값만 읽으며 녹음하지 않습니다.
 - **트레이 제어.** 로그인 시 자동 실행, 일시 정지와 재개, 밝은 테마와 어두운 테마를 지원합니다. 앱 표시 언어는 영어와 중국어 간체입니다.
+- **업데이트.** 2.1.0 이하 버전에서는 처음 한 번만 수동으로 업데이트하세요. 이후 설정이나 트레이 메뉴에서 **Check for updates** 를 선택하세요. **Auto-update** 를 켜면 매일 새 정식 버전을 확인하고 자동으로 설치한 뒤 다시 시작합니다. 기본값은 꺼짐입니다.
 
 ## 어떤 장치에 효과가 있나요?
 

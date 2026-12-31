@@ -11,9 +11,9 @@
 **Fermata** 是一款輕巧的 Windows 系統匣工具。喇叭或耳機一段時間沒有聲音就會自動休眠，重新播放時總是漏掉開頭嗎？Fermata 會持續傳送音量極低的訊號到指定裝置，讓它隨時能播放下一則通知、來電鈴聲或歌曲。
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-win-x64.zip">下載 Windows x64 免安裝版 · 237 KiB</a></strong>
-  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.1.0">版本資訊</a>
-  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-SHA256.txt">SHA-256</a>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">下載 Windows x64 免安裝版 · 274 KiB</a></strong>
+  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">版本資訊</a>
+  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -34,6 +34,7 @@
 - **依裝置儲存設定。** 可選粉紅噪音、白噪音或正弦波，分別儲存喇叭與耳機的訊號和音量設定。指定裝置中斷連線時會自動重試，也能選擇跟隨系統預設輸出。
 - **播放時自動淡出。** 開啟此選項後，偵測到其他聲音時會降低訊號音量，安靜 3 秒後恢復。只讀取輸出峰值，不會錄音。
 - **隨手操作。** 支援登入時自動啟動、系統匣暫停與繼續、淺色與深色主題。應用程式介面提供簡體中文與英文。
+- **版本更新。** 2.1.0 及更早版本需先手動升級一次。之後可在設定頁或系統匣選單選擇 **Check for updates**。開啟 **Auto-update** 後，每天檢查一次，發現新正式版時會自動安裝並重新啟動。預設關閉。
 
 ## 適用哪些裝置？
 

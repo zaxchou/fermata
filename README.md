@@ -11,9 +11,9 @@
 **Fermata** is a lightweight Windows tray app for Bluetooth speakers, headphones and USB DACs that enter standby after a period of silence. It sends a very quiet signal to one output so your speaker or headphones can stay ready for the next call, notification or song.
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-win-x64.zip">Download for Windows x64 · 237 KiB</a></strong>
-  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.1.0">Release notes</a>
-  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.1.0/Fermata-2.1.0-SHA256.txt">SHA-256</a>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Download for Windows x64 · 274 KiB</a></strong>
+  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">Release notes</a>
+  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -34,6 +34,7 @@ To check that it works, stop other playback and wait past your device’s usual 
 - **One profile per output.** Choose pink noise, white noise or a sine wave and save the level for each device. If it disconnects, Fermata waits for it and retries. You can also follow the Windows default.
 - **Quiet during playback.** Optional auto fade lowers the signal when other audio is detected and brings it back after three quiet seconds. It reads the output peak meter without recording audio.
 - **Easy to leave running.** Start at sign-in, pause from the tray and switch between light and dark themes. The app supports English and Simplified Chinese.
+- **Updates.** Upgrade from 2.1.0 or earlier manually once. Choose **Check for updates** in Settings or the tray menu. Enable **Auto-update** for daily checks and automatic restarts. It is off by default.
 
 ## Will it work with my device?
 
