@@ -1,3 +1,4 @@
+mod archive;
 // The only update channel is the public, stable release for this repository.
 // Derive URLs locally. Never run commands or follow asset URLs from JSON.
 use serde_json::Value;
@@ -22,7 +23,7 @@ pub fn delay(now: u64, last: u64) -> u32 {
     remaining.max(45) as u32 * 1000
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub enum Error {
     Network,

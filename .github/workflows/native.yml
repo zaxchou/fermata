@@ -22,7 +22,12 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - run: cargo test --locked --bin fermata release_archive_round_trip -- --ignored
+      - name: Verify in-memory extraction of a Windows release
+        run: |
+          New-Item -ItemType Directory -Force target/update-test
+          Copy-Item target/release/fermata.exe target/update-test/Fermata.exe
+          Compress-Archive -Path target/update-test/Fermata.exe, Quickstart.txt -DestinationPath target/release/test-update.zip -Force
+          cargo test --locked --bin fermata release_archive_round_trip -- --ignored
       - uses: actions/upload-artifact@v4
         with:
           name: Fermata-windows-x64

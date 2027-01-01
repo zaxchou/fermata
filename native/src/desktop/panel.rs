@@ -24,6 +24,7 @@ pub struct View {
     pub login: bool,
     pub hidden: bool,
     pub about: bool,
+    pub notice: Option<updates::Notice>,
     pub auto_update: bool,
     pub update_label: &'static str,
     pub rows: Vec<(usize, String, String)>,
@@ -85,7 +86,7 @@ fn buttons(v: &View) -> impl Iterator<Item = Button> + '_ {
                 .filter(|_| v.tab == 2),
         )
         .filter(|_| !v.about)
-        .chain(about::BUTTONS.into_iter().filter(|_| v.about))
+        .chain(about::targets(v).iter().copied())
 }
 pub unsafe fn invalidate_stats(h: HWND) {
     invalidate(h, 204, TOP + 1, END - 204, row_height(3) - 2);

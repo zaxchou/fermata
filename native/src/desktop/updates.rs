@@ -12,9 +12,18 @@ fn now() -> u64 {
         .as_secs()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Notice {
+    Current,
+    Available,
+    Failed(Error),
+}
+
 #[derive(Default)]
 pub struct Updates {
     job: Option<update::Job>,
+    pub notice: Option<Notice>,
+    pending: Option<update::Release>,
     automatic: bool,
     downloading: bool,
     failed: bool,
@@ -49,51 +58,45 @@ impl Updates {
         }
         Self::schedule(h, c);
     }
-    unsafe fn fail(&mut self, h: HWND, c: &Config, err: Error) {
+    fn fail(&mut self, err: Error) {
         self.failed = true;
-        if self.automatic && err != Error::Restore {
-            return;
+        if !self.automatic || err == Error::Restore {
+            self.notice = Some(Notice::Failed(err));
         }
-        let text = match err {
-            Error::Network => c.text(
-                "无法连接 GitHub。请检查网络、系统 curl 或稍后重试。",
-                "Cannot reach GitHub. Check your network and system curl, or try later.",
-            ),
-            Error::Invalid => c.text(
-                "正式版信息或 Windows x64 更新包不可用。",
-                "Stable release details or Windows x64 package unavailable.",
-            ),
-            Error::Integrity => c.text(
-                "文件校验或版本不匹配，已取消更新。",
-                "Checksum or version mismatch. Update cancelled.",
-            ),
-            Error::Unpack => c.text(
-                "解压失败。请检查系统 tar 或手动下载。",
-                "Extraction failed. Check system tar or download manually.",
-            ),
-            Error::Install => c.text(
-                "安装失败。请检查目录写入权限和旧备份，或手动更新。",
-                "Installation failed. Check folder permissions and existing backups, or update manually.",
-            ),
-            Error::Restore => c.text(
-                "无法恢复原文件。请退出后将同目录的 .bak 备份改回原文件名。",
-                "Restore failed. Quit and rename the .bak file in the app folder to the original filename.",
-            ),
-        };
-        alert(h, text);
     }
-    unsafe fn begin(&mut self, h: HWND, c: &Config, release: Option<update::Release>) {
+    pub fn dismiss(&mut self) {
+        self.notice = None;
+        self.pending = None;
+    }
+    pub fn version(&self) -> Option<&str> {
+        self.pending.as_ref().map(|r| r.number.as_str())
+    }
+    pub unsafe fn accept(&mut self, h: HWND) {
+        if let Some(release) = self.pending.take() {
+            self.notice = None;
+            self.begin(h, Some(release));
+        }
+    }
+    unsafe fn begin(&mut self, h: HWND, release: Option<update::Release>) {
         self.downloading = release.is_some();
         self.failed = false;
         self.job = update::start(release).ok();
         if self.job.is_none() || SetTimer(h, POLL, 250, None) == 0 {
             self.job = None;
-            self.fail(h, c, Error::Network);
+            self.fail(Error::Network);
         }
     }
     pub unsafe fn check(&mut self, h: HWND, c: &mut Config, path: &std::path::Path, auto: bool) {
-        if auto && !c.auto_update {
-            return;
+        if auto {
+            // Don't overwrite a visible result or a critical recovery message.
+            // A day-old notice hidden in the tray must not block daily checks.
+            let visible = IsWindowVisible(h) != 0 && IsIconic(h) == 0;
+            if !c.auto_update
+                || self.notice == Some(Notice::Failed(Error::Restore))
+                || (visible && self.notice.is_some())
+            {
+                return;
+            }
         }
         if self.job.is_some() {
             if !auto {
@@ -101,66 +104,70 @@ impl Updates {
             }
             return;
         }
+        self.dismiss();
         self.automatic = auto;
         if c.auto_update {
             c.last_update_check = now();
             let _ = c.save(path);
             Self::schedule(h, c);
         }
-        self.begin(h, c, None);
+        self.begin(h, None);
     }
     pub fn finished(&self) -> bool {
         self.job.as_ref().is_some_and(|job| job.is_finished())
     }
     // Only the UI thread commits updates and exits, never a network worker.
-    pub unsafe fn finish(&mut self, h: HWND, c: &Config) -> bool {
+    pub unsafe fn finish(&mut self, h: HWND) -> bool {
         KillTimer(h, POLL);
         let Some(job) = self.job.take() else {
             return false;
         };
         match job.join().unwrap_or(Err(Error::Network)) {
-            Err(err) => self.fail(h, c, err),
+            Err(err) => self.fail(err),
             Ok(Outcome::Current) => {
                 if !self.automatic {
-                    alert(
-                        h,
-                        &format!(
-                            "Fermata {}\n{}",
-                            update::CURRENT,
-                            c.text("已是最新正式版。", "You're up to date.")
-                        ),
-                    );
+                    self.notice = Some(Notice::Current);
                 }
             }
             Ok(Outcome::Available(release)) => {
-                let prompt = c.text(
-                    "下载并安装此正式版？应用将自动重启，设置会保留。",
-                    "Download and install this release? Fermata will restart and keep your settings.",
-                );
-                let msg = format!(
-                    "Fermata {} → {}\n\n{prompt}",
-                    update::CURRENT,
-                    release.number
-                );
-                if self.automatic
-                    || MessageBoxW(
-                        h,
-                        wide(&msg).as_ptr(),
-                        wide("Fermata").as_ptr(),
-                        MB_YESNO | MB_ICONQUESTION,
-                    ) == IDYES
-                {
-                    self.begin(h, c, Some(release));
+                if self.automatic {
+                    self.begin(h, Some(release));
+                } else {
+                    self.pending = Some(release);
+                    self.notice = Some(Notice::Available);
                 }
             }
             Ok(Outcome::Ready(release, bytes)) => {
                 let hidden = IsWindowVisible(h) == 0 || IsIconic(h) != 0;
                 match update::install(&release, &bytes, hidden) {
                     Ok(()) => return true,
-                    Err(err) => self.fail(h, c, err),
+                    Err(err) => self.fail(err),
                 }
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_errors_stay_quiet_except_failed_rollback() {
+        let mut updates = Updates {
+            automatic: true,
+            ..Default::default()
+        };
+        updates.fail(Error::Unpack);
+        assert!(updates.failed);
+        assert_eq!(updates.notice, None);
+        updates.fail(Error::Restore);
+        assert_eq!(updates.notice, Some(Notice::Failed(Error::Restore)));
+        updates.dismiss();
+        assert_eq!(updates.notice, None);
+        updates.automatic = false;
+        updates.fail(Error::Unpack);
+        assert_eq!(updates.notice, Some(Notice::Failed(Error::Unpack)));
     }
 }

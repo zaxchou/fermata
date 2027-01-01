@@ -1,6 +1,6 @@
 [package]
 name = "fermata"
-version = "2.2.1"
+version = "2.2.2"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/zaxchou/fermata"
@@ -8,6 +8,8 @@ description = "Native Windows audio keepalive utility"
 publish = false
 
 [dependencies]
+rawzip = { version = "0.5.3", default-features = false }
+miniz_oxide = { version = "0.9.1", default-features = false }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 
@@ -38,6 +40,7 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [dev-dependencies]
+rawzip = "0.5.3"
 rustfft = "6"
 
 [profile.release]

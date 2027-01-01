@@ -1,6 +1,6 @@
-Fermata 2.2.1  ·  Windows 10 22H2 / Windows 11 x64
+Fermata 2.2.2  ·  Windows 10 22H2 / Windows 11 x64
 
-1. 先在托盘退出旧版，将新文件解压到固定目录。新版沿用旧版 2.x 的配置，未进行数字签名。
+1. 先在托盘退出旧版，将新文件解压到固定目录。若旧版提示解压失败，手动升级一次即可。新版沿用旧版 2.x 的配置，未进行数字签名。
 2. 先调低音量，特别是使用耳机时。运行 Fermata.exe 后，默认向系统输出发送 −60 dBFS 的粉红噪声。点击顶部的设备名可以固定到音箱。
 3. 希望尽量降低常驻占用时，打开「设置 → 启动时隐藏窗口」。右击托盘图标退出，再重新运行。也可用 Fermata.exe --minimized 直接启动到托盘。
 4. 单击托盘图标打开界面。右击可暂停、继续、重连或退出。关闭窗口默认隐藏到托盘。设置自动保存至 %APPDATA%\FermataRust\settings.json。
@@ -10,7 +10,7 @@ Fermata 2.2.1  ·  Windows 10 22H2 / Windows 11 x64
 缓存更小，48 kHz 下噪声约每 0.34 秒循环一次。信号和脉冲有可能听得见，建议从低音量开始。
 真实蓝牙设备、整夜运行及 Windows 原生性能仍需验证。
 
-Exit the old version first and extract the files to a permanent location. This unsigned build keeps your existing 2.x settings.
+Exit the old version first and extract the files to a permanent location. If an older updater fails to unpack the ZIP, upgrade manually once. This unsigned build keeps your existing 2.x settings.
 Lower your volume before launching Fermata.exe. Pink noise starts at −60 dBFS by default. Click the device name to select your speaker.
 For the smallest footprint, turn on Settings → Start in tray and restart, or launch Fermata.exe --minimized.
 Click the tray icon for settings. Right-click to pause, resume, reconnect or quit.

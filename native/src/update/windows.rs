@@ -5,7 +5,6 @@ use std::{
     io::{Read, Write},
     os::windows::{
         ffi::{OsStrExt, OsStringExt},
-        fs::OpenOptionsExt,
         process::CommandExt,
     },
     path::{Path, PathBuf},
@@ -25,7 +24,6 @@ use windows_sys::Win32::{
 };
 
 const API: &str = "https://api.github.com/repos/zaxchou/fermata/releases/latest";
-const MAX_EXE: usize = 16 << 20;
 
 pub enum Outcome {
     Current,
@@ -35,7 +33,7 @@ pub enum Outcome {
 pub type Job = thread::JoinHandle<Result<Outcome>>;
 
 // Use the OS copies, never an executable from PATH or the working directory.
-// No HTTP client, archive library, or helper process remains loaded at idle.
+// No HTTP client or helper process remains loaded at idle.
 fn system_tool(name: &str) -> Option<Command> {
     let mut dir = [0u16; 512];
     let n = unsafe { GetSystemDirectoryW(dir.as_mut_ptr(), dir.len() as _) } as usize;
@@ -171,52 +169,18 @@ fn sha256(bytes: &[u8]) -> Result<String> {
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn unpack(release: &Release, mut zip: Vec<u8>) -> Result<Vec<u8>> {
-    if zip.len() != release.size {
+fn unpack(release: &Release, zip: &[u8]) -> Result<Vec<u8>> {
+    if zip.len() != release.size || sha256(zip)? != release.digest {
         return Err(Error::Integrity);
     }
-    // Windows inbox tar cannot reliably locate ZIP entries on a non-seekable
-    // pipe. Pass a file path, but keep extraction on bounded stdout.
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let path = std::env::temp_dir().join(format!("Fermata-{}-{stamp}.zip", std::process::id()));
-    let file = fs::File::create_new(&path).map_err(|_| Error::Unpack)?;
-    let result = (|| {
-        let mut file = file;
-        file.write_all(&zip).map_err(|_| Error::Unpack)?;
-        drop(file);
-        // Deny writes and deletion from verification through tar's exit.
-        let locked = fs::File::options()
-            .read(true)
-            .share_mode(FILE_SHARE_READ)
-            .open(&path)
-            .map_err(|_| Error::Unpack)?;
-        zip.clear();
-        (&locked)
-            .take(release.size as u64 + 1)
-            .read_to_end(&mut zip)
-            .map_err(|_| Error::Unpack)?;
-        if zip.len() != release.size || sha256(&zip)? != release.digest {
-            return Err(Error::Integrity);
-        }
-        drop(zip);
-        let mut tar = system_tool("tar.exe").ok_or(Error::Unpack)?;
-        tar.arg("-xOf").arg(&path).arg("Fermata.exe");
-        run(tar, MAX_EXE)
-            .filter(|v| v.starts_with(b"MZ"))
-            .ok_or(Error::Unpack)
-    })();
-    let _ = fs::remove_file(path);
-    result
+    archive::executable(zip)
 }
 
 pub fn start(download: Option<Release>) -> std::io::Result<Job> {
     thread::Builder::new().spawn(move || {
         if let Some(release) = download {
             let zip = fetch(&release.url, release.size)?;
-            let bytes = unpack(&release, zip)?;
+            let bytes = unpack(&release, &zip)?;
             Ok(Outcome::Ready(release, bytes))
         } else {
             let doc = fetch(API, 512 * 1024)?;
@@ -372,26 +336,15 @@ mod tests {
             size: 3,
             digest: hash,
         };
-        assert_eq!(unpack(&r, b"abd".to_vec()), Err(Error::Integrity));
-        assert_eq!(unpack(&r, b"ab".to_vec()), Err(Error::Integrity));
+        assert_eq!(unpack(&r, b"abd"), Err(Error::Integrity));
+        assert_eq!(unpack(&r, b"ab"), Err(Error::Integrity));
     }
     #[test]
-    #[ignore = "requires the Windows inbox tar.exe and a release build"]
+    #[ignore = "requires a release build and test ZIP"]
     fn release_archive_round_trip() {
-        let dir = std::env::temp_dir().join(format!("Fermata zip {}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        let exe = dir.join("Fermata.exe");
-        fs::copy("target/release/fermata.exe", &exe).unwrap();
-        assert!(has_version(&exe, version(CURRENT).unwrap()));
-        fs::write(dir.join("Quickstart.txt"), "Test").unwrap();
-        assert!(system_tool("tar.exe")
-            .unwrap()
-            .current_dir(&dir)
-            .args(["-acf", "release.zip", "Fermata.exe", "Quickstart.txt"])
-            .status()
-            .unwrap()
-            .success());
-        let bytes = fs::read(dir.join("release.zip")).unwrap();
+        let exe = Path::new("target/release/fermata.exe");
+        assert!(has_version(exe, version(CURRENT).unwrap()));
+        let bytes = fs::read("target/release/test-update.zip").unwrap();
         let r = Release {
             number: CURRENT.into(),
             version: version(CURRENT).unwrap(),
@@ -399,8 +352,7 @@ mod tests {
             size: bytes.len(),
             digest: sha256(&bytes).unwrap(),
         };
-        assert_eq!(unpack(&r, bytes).unwrap(), fs::read(exe).unwrap());
-        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(unpack(&r, &bytes).unwrap(), fs::read(exe).unwrap());
     }
 
     #[test]

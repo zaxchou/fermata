@@ -1,7 +1,7 @@
 1 ICON "fermata.ico"
 1 VERSIONINFO
-FILEVERSION 2,2,1,0
-PRODUCTVERSION 2,2,1,0
+FILEVERSION 2,2,2,0
+PRODUCTVERSION 2,2,2,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -11,10 +11,10 @@ BEGIN
   BEGIN
    VALUE "CompanyName", "zax\0"
    VALUE "FileDescription", "Fermata Audio Keepalive\0"
-   VALUE "FileVersion", "2.2.1\0"
+   VALUE "FileVersion", "2.2.2\0"
    VALUE "OriginalFilename", "Fermata.exe\0"
    VALUE "ProductName", "Fermata\0"
-   VALUE "ProductVersion", "2.2.1\0"
+   VALUE "ProductVersion", "2.2.2\0"
   END
  END
  BLOCK "VarFileInfo"

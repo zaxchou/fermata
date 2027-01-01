@@ -147,7 +147,16 @@ impl App {
         let c = &self.c;
         if self.about {
             VIEW.with_borrow_mut(|v| {
+                if v.notice != self.updates.notice {
+                    v.focus = 0;
+                    v.hover = 0;
+                    v.pressed = 0;
+                }
                 v.about = true;
+                v.notice = self.updates.notice;
+                if let Some(number) = self.updates.version() {
+                    v.detail = format!("v{}  →  v{number}", crate::update::CURRENT);
+                }
                 v.dark = c.dark;
                 v.english = c.english;
                 v.auto_update = c.auto_update;
@@ -288,6 +297,7 @@ impl App {
             v.pulse = p.pulse;
             v.hidden = c.hidden;
             v.about = false;
+            v.notice = None;
             v.fallback = fallback;
             v.active = matches!(self.state, State::Playing(..));
             v.pause = pause.into();
@@ -478,8 +488,9 @@ impl App {
                 theme(h, c.dark)
             }
             34 => c.english = pick!(options(&["简体中文", "English"], usize::from(c.english))) == 1,
-            about::OPEN | about::BACK => {
-                self.about = id == about::OPEN;
+            about::OPEN | about::BACK | about::DISMISS => {
+                self.about = id == about::OPEN || self.updates.notice.is_some();
+                self.updates.dismiss();
                 VIEW.with_borrow_mut(|v| {
                     v.focus = 0;
                     v.pressed = 0;
@@ -489,7 +500,7 @@ impl App {
                 }
                 return true;
             }
-            about::PROJECT | about::RELEASES | about::ISSUES | about::STAR => {
+            about::PROJECT | about::RELEASES | about::ISSUES | about::STAR | about::DOWNLOAD => {
                 if self.about && IsWindowVisible(h) != 0 {
                     let url = about::link(id).unwrap();
                     if ShellExecuteW(
@@ -517,8 +528,18 @@ impl App {
                 return true;
             }
             35 => self.updates.toggle(h, c),
+            about::ACCEPT => {
+                if self.about && IsWindowVisible(h) != 0 {
+                    self.updates.accept(h);
+                }
+                return true;
+            }
             36 => {
                 self.updates.check(h, c, &self.path, false);
+                self.about = true;
+                if IsWindowVisible(h) == 0 || IsIconic(h) != 0 {
+                    reveal(h, self);
+                }
                 return true;
             }
             40 => {
@@ -941,8 +962,15 @@ pub fn run() {
                     if !app.updates.finished() {
                         continue;
                     }
-                    if app.updates.finish(h, &app.c) {
+                    if app.updates.finish(h) {
                         break;
+                    }
+                    if let Some(notice) = app.updates.notice {
+                        app.about = true;
+                        // Respect a user hiding the window while a check runs.
+                        if notice == updates::Notice::Failed(crate::update::Error::Restore) {
+                            reveal(h, &mut app);
+                        }
                     }
                 }
                 WM_TIMER if msg.wParam == 2 => {
