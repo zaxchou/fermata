@@ -1,3 +1,4 @@
+pub(super) mod about;
 use super::*;
 use std::cell::RefCell;
 use windows_sys::Win32::{Graphics::Gdi::*, UI::Input::KeyboardAndMouse::GetKeyState};
@@ -22,6 +23,7 @@ pub struct View {
     pub pulse: bool,
     pub login: bool,
     pub hidden: bool,
+    pub about: bool,
     pub auto_update: bool,
     pub update_label: &'static str,
     pub rows: Vec<(usize, String, String)>,
@@ -73,15 +75,17 @@ fn buttons(v: &View) -> impl Iterator<Item = Button> + '_ {
         }
         slots.into_iter().flatten()
     });
-    header.into_iter().chain(tabs).chain(rows).chain(
-        [
-            (35, 82, 315, 111, 36),
-            (36, 193, 315, 135, 36),
-            (6, 328, 315, 80, 36),
-        ]
+    header
         .into_iter()
-        .filter(|_| v.tab == 2),
-    )
+        .chain(tabs)
+        .chain(rows)
+        .chain(
+            [(about::OPEN, 16, 315, 180, 36), (6, 328, 315, 80, 36)]
+                .into_iter()
+                .filter(|_| v.tab == 2),
+        )
+        .filter(|_| !v.about)
+        .chain(about::BUTTONS.into_iter().filter(|_| v.about))
 }
 pub unsafe fn invalidate_stats(h: HWND) {
     invalidate(h, 204, TOP + 1, END - 204, row_height(3) - 2);
@@ -112,7 +116,11 @@ pub fn hit(x: i32, y: i32) -> usize {
 }
 pub unsafe fn key(h: HWND, k: usize) {
     if k == 27 {
-        PostMessageW(h, WM_CLOSE, 0, 0);
+        if VIEW.with_borrow(|v| v.about) {
+            PostMessageW(h, ACT, about::BACK, 0);
+        } else {
+            PostMessageW(h, WM_CLOSE, 0, 0);
+        }
         return;
     }
     VIEW.with_borrow_mut(|v| match k {
@@ -150,6 +158,17 @@ pub fn anchor(action: usize) -> POINT {
                 y: y + h - 4,
             })
     })
+}
+struct Palette {
+    on_accent: u32,
+    surface: u32,
+    fg: u32,
+    sub: u32,
+    accent: u32,
+    tint: u32,
+    rule: u32,
+    hover: u32,
+    switch: u32,
 }
 struct Canvas {
     dc: HDC,
@@ -275,15 +294,28 @@ impl Canvas {
         let hot = |id| v.hover == id || v.pressed == id;
         let arrow = |x, y| self.line(&[(x - 4, y - 2), (x, y + 2), (x + 4, y - 2)], 2, sub);
         self.rect(0, 0, WIDTH, HEIGHT, 0, bg);
+        let palette = Palette {
+            on_accent: if v.dark { bg } else { surface },
+            surface,
+            fg,
+            sub,
+            accent,
+            tint,
+            rule,
+            hover,
+            switch,
+        };
+        if v.about {
+            self.draw_about(v, &palette);
+            self.focus_ring(v, accent);
+            return;
+        }
         if bounds.top < 70 {
             if hot(10) {
                 self.rect(12, 10, 285, 56, 8, surface)
             }
             // The entire output block opens the device picker, on every tab.
-            self.rect(20, 17, 42, 42, 11, tint);
-            for (i, height) in [8, 17, 24, 13, 7].iter().enumerate() {
-                self.rect(30 + 5 * i as i32, 38 - height / 2, 2, *height, 1, accent);
-            }
+            self.brand(20, 17, tint, accent);
             self.text(&v.detail, 74, 26, 194, 17, true, fg, 0);
             arrow(282, 27);
             let dot = if v.active {
@@ -474,40 +506,7 @@ impl Canvas {
                             31 => v.hidden,
                             _ => v.dark,
                         };
-                        self.rect(
-                            END - 40,
-                            y - 10,
-                            40,
-                            20,
-                            10,
-                            if checked { accent } else { switch },
-                        );
-                        if !checked {
-                            self.rect(
-                                END - 39,
-                                y - 9,
-                                38,
-                                18,
-                                9,
-                                if hot(id) { hover } else { surface },
-                            )
-                        }
-                        self.rect(
-                            if checked { END - 16 } else { END - 36 },
-                            y - 6,
-                            12,
-                            12,
-                            6,
-                            if checked {
-                                if v.dark {
-                                    bg
-                                } else {
-                                    surface
-                                }
-                            } else {
-                                switch
-                            },
-                        );
+                        self.toggle(y, checked, hot(id), &palette);
                     }
                     40..=42 => {
                         self.rect(
@@ -546,45 +545,27 @@ impl Canvas {
             }
         }
         if bounds.bottom >= bottom && v.tab == 2 {
+            if hot(about::OPEN) {
+                self.rect(16, 315, 180, 36, 7, tint);
+            }
+            let ink = if hot(about::OPEN) { accent } else { sub };
+            self.rect(22, 325, 16, 16, 8, ink);
+            self.rect(24, 327, 12, 12, 6, if hot(about::OPEN) { tint } else { bg });
+            self.rect(29, 329, 2, 2, 1, ink);
+            self.rect(29, 332, 2, 5, 1, ink);
             self.text(
-                concat!("v", env!("CARGO_PKG_VERSION")),
-                20,
+                tr("关于与更新", "About & updates"),
+                46,
                 333,
-                60,
+                143,
                 13,
                 false,
-                sub,
+                ink,
                 0,
             );
-            for (id, x, w) in [(35, 82, 111), (36, 193, 135), (6, 328, 80)] {
-                if hot(id) {
-                    self.rect(x, 315, w, 36, 7, tint);
-                }
+            if hot(6) {
+                self.rect(328, 315, 80, 36, 7, tint);
             }
-            self.rect(
-                88,
-                325,
-                16,
-                16,
-                4,
-                if v.auto_update { accent } else { switch },
-            );
-            if v.auto_update {
-                self.line(&[(91, 333), (95, 337), (101, 329)], 2, bg);
-            } else {
-                self.rect(89, 326, 14, 14, 3, if hot(35) { tint } else { bg });
-            }
-            self.text(
-                tr("自动更新", "Auto-update"),
-                110,
-                333,
-                82,
-                13,
-                false,
-                if hot(35) { accent } else { fg },
-                0,
-            );
-            self.text(v.update_label, 193, 333, 135, 13, false, accent, DT_CENTER);
             self.text(
                 tr("退出应用", "Quit app"),
                 328,
@@ -599,6 +580,50 @@ impl Canvas {
         if bounds.bottom >= bottom && v.tab == 3 {
             self.text(&v.stats, LEFT, 333, RIGHT - LEFT, 13, false, sub, DT_CENTER);
         }
+        self.focus_ring(v, accent);
+    }
+    unsafe fn toggle(&self, y: i32, checked: bool, hot: bool, p: &Palette) {
+        self.rect(
+            END - 40,
+            y - 10,
+            40,
+            20,
+            10,
+            if checked { p.accent } else { p.switch },
+        );
+        if !checked {
+            self.rect(
+                END - 39,
+                y - 9,
+                38,
+                18,
+                9,
+                if hot { p.hover } else { p.surface },
+            );
+        }
+        self.rect(
+            if checked { END - 16 } else { END - 36 },
+            y - 6,
+            12,
+            12,
+            6,
+            if checked { p.on_accent } else { p.switch },
+        );
+    }
+    unsafe fn brand(&self, x: i32, y: i32, tint: u32, accent: u32) {
+        self.rect(x, y, 42, 42, 11, tint);
+        for (i, height) in [8, 17, 24, 13, 7].iter().enumerate() {
+            self.rect(
+                x + 10 + 5 * i as i32,
+                y + 21 - height / 2,
+                2,
+                *height,
+                1,
+                accent,
+            );
+        }
+    }
+    unsafe fn focus_ring(&self, v: &View, accent: u32) {
         if let Some((_, x, y, w, h)) = buttons(v).find(|b| b.0 == v.focus) {
             let p = CreatePen(PS_SOLID, 2, rgb(accent));
             let old = SelectObject(self.dc, p);

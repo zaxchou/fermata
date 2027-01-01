@@ -4,6 +4,7 @@ use crate::{
     audio::{self, Engine, State},
     config::{Config, Wave},
 };
+use panel::about;
 use panel::{ACT, HEIGHT, VIEW, WIDTH};
 use std::{
     mem::{size_of, zeroed},
@@ -86,6 +87,7 @@ struct App {
     sample: (Instant, u64),
     stats: String,
     updates: Updates,
+    about: bool,
 }
 impl App {
     fn status(&self) -> (&str, String) {
@@ -143,6 +145,17 @@ impl App {
     }
     fn update(&self) {
         let c = &self.c;
+        if self.about {
+            VIEW.with_borrow_mut(|v| {
+                v.about = true;
+                v.dark = c.dark;
+                v.english = c.english;
+                v.auto_update = c.auto_update;
+                v.update_label = self.updates.label(c);
+                v.rows.clear();
+            });
+            return;
+        }
         let p = c.profile();
         let tr = |z, e| c.text(z, e);
         let fallback = p.adaptive && matches!(self.state, State::Playing(_, _, _, _, true));
@@ -274,8 +287,7 @@ impl App {
             v.login = self.login;
             v.pulse = p.pulse;
             v.hidden = c.hidden;
-            v.auto_update = c.auto_update;
-            v.update_label = self.updates.label(c);
+            v.about = false;
             v.fallback = fallback;
             v.active = matches!(self.state, State::Playing(..));
             v.pause = pause.into();
@@ -466,6 +478,44 @@ impl App {
                 theme(h, c.dark)
             }
             34 => c.english = pick!(options(&["简体中文", "English"], usize::from(c.english))) == 1,
+            about::OPEN | about::BACK => {
+                self.about = id == about::OPEN;
+                VIEW.with_borrow_mut(|v| {
+                    v.focus = 0;
+                    v.pressed = 0;
+                });
+                if self.about {
+                    reveal(h, self);
+                }
+                return true;
+            }
+            about::PROJECT | about::RELEASES | about::ISSUES | about::STAR => {
+                if self.about && IsWindowVisible(h) != 0 {
+                    let url = about::link(id).unwrap();
+                    if ShellExecuteW(
+                        h,
+                        wide("open").as_ptr(),
+                        wide(url).as_ptr(),
+                        null(),
+                        null(),
+                        SW_SHOWNORMAL,
+                    ) as isize
+                        <= 32
+                    {
+                        alert(
+                            h,
+                            &format!(
+                                "{}\n{url}",
+                                c.text(
+                                    "无法打开浏览器，请手动访问以下地址。",
+                                    "Could not open your browser. Visit this address manually."
+                                )
+                            ),
+                        );
+                    }
+                }
+                return true;
+            }
             35 => self.updates.toggle(h, c),
             36 => {
                 self.updates.check(h, c, &self.path, false);
@@ -656,6 +706,7 @@ unsafe fn tray_menu(h: HWND, app: &App) {
         (5, toggle),
         (41, c.text("立即重连", "Reconnect")),
         (36, app.updates.label(c)),
+        (about::OPEN, c.text("关于与更新", "About & updates")),
         (6, c.text("退出应用", "Quit Fermata")),
     ] {
         if i == 6 {
@@ -801,6 +852,7 @@ pub fn run() {
             sample: (Instant::now(), 0),
             stats: String::new(),
             updates: Updates::default(),
+            about: false,
         };
         app.engine.apply(&app.c, false);
         let minimized = std::env::args_os().any(|a| a == "--minimized");
@@ -907,7 +959,7 @@ pub fn run() {
             }
             // The worker wakes this loop on state changes. Diagnostics sample only while visible.
             let visible = IsWindowVisible(h) != 0 && IsIconic(h) == 0;
-            let diagnostics = visible && app.tab == 3;
+            let diagnostics = visible && !app.about && app.tab == 3;
             let tick = msg.message == WM_TIMER && msg.wParam == 1;
             if diagnostics != measuring {
                 measuring = diagnostics;

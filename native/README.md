@@ -1,4 +1,4 @@
-# Fermata 2.2.0 · Windows x64
+# Fermata 2.2.1 · Windows x64
 
 Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持唤醒。使用 Rust、Win32 和 WASAPI 共享模式。便携版面向 Windows 10 22H2 和 Windows 11 x64，无需 Python、WebView2 或管理员权限。
 
@@ -8,11 +8,20 @@ Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持�
 
 2.1.0 及更早版本需要先手动升级一次。退出托盘中的旧版，将新版解压到当前用户可写的固定目录，运行 Fermata.exe。沿用原路径可以保留登录启动项。
 
-- **手动检查**　点击「设置」底部的「检查更新」，或右击托盘图标选择「检查更新」。有新版时先显示版本号，确认后才下载、安装并重启。
-- **自动更新**　默认关闭。勾选后，首次检查会延迟约 45 秒，之后每 24 小时检查一次，重启后沿用上次检查时间。发现更新后自动安装并重启，保活音频会短暂中断。原本隐藏的窗口仍留在托盘。失败时可点「重试更新」手动重试。
+- **手动检查**　进入「设置 → 关于与更新」，点击「检查更新」。托盘右键菜单也可直接检查。有新版时先显示版本号，确认后才下载、安装并重启。
+- **自动更新**　默认关闭。开启后，首次检查会延迟约 45 秒，之后每 24 小时检查一次，重启后沿用上次检查时间。发现更新后自动安装并重启，保活音频会短暂中断。原本隐藏的窗口仍留在托盘。失败时可点「重试更新」手动重试。
 - **下载与校验**　只读取 [GitHub 最新正式版](https://github.com/zaxchou/fermata/releases/latest)，跳过旧版、草稿和预发布。下载同一仓库的 Windows x64 便携包，核对 GitHub 提供的文件长度、SHA-256 和包内 EXE 的版本资源。此流程信任 GitHub 和仓库发布权限，未使用独立的代码签名。检查时使用系统 curl.exe，解压时使用系统 tar.exe。未开启自动更新且未手动检查时，不发起更新请求。
-- **恢复旧版**　只更新 EXE。安装前，原文件会在同一目录保留为带版本号的备份，如 `Fermata.exe.v2.2.0.bak`。替换或创建新进程失败会尝试恢复。若新版启动后异常，退出应用，将新版移走，去掉备份名中的版本和 .bak 即可。旧备份不会被覆盖。
+- **恢复旧版**　只更新 EXE。安装前，原文件会在同一目录保留为带版本号的备份，如 `Fermata.exe.v2.2.1.bak`。替换或创建新进程失败会尝试恢复。若新版启动后异常，退出应用，将新版移走，去掉备份名中的版本和 .bak 即可。旧备份不会被覆盖。
 - **手动升级**　若目录只读、系统缺少 curl 或 tar，或网络无法访问 GitHub，可退出后用新便携包手动升级。
+
+## 关于与更新
+
+从「设置」底部或托盘右键菜单打开「关于与更新」。左上角箭头和 Esc 都可以返回原来的页面。仅打开页面不会触发联网检查。
+
+- 点击「项目主页」「版本发布」或「问题反馈」，在默认浏览器中查看 GitHub 仓库、发布记录或 Issues。
+- 「去 GitHub 点 Star」会打开 [zaxchou/fermata](https://github.com/zaxchou/fermata)。登录 GitHub 后，可自行点击仓库顶部的 Star。应用不需要 GitHub 账号权限。
+
+[简体中文界面](screenshots/about.png) · [English UI](screenshots/about-en.png)
 
 ## 减少后台占用
 
@@ -25,7 +34,7 @@ Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持�
 
 ## 界面变化
 
-- 兼容 2.0.1 和 2.1.0 的配置。升级前先从托盘退出旧版，再运行新版。
+- 兼容旧版 2.x 的配置。升级前先从托盘退出旧版，再运行新版。
 - 窗口内容区在 100% 缩放下为 424 × 358 像素。点击顶部设备名切换输出，右侧按钮暂停或继续。这两个操作在所有页面都可用。
 - 在「音频」中切换信号。电平旁的 − 和 + 逐档调整，点击数值打开完整列表。明暗模式、语言和退出按钮在「设置」中。
 - 已移除山景绘制和缓存。音频状态变化时通知界面，仅在「诊断」页可见时定时采集 CPU 和内存读数。
@@ -64,7 +73,7 @@ Fermata 用低电平音频信号帮助蓝牙音箱、USB DAC 和回音壁保持�
 
 可单独运行 `cargo test --release --locked --bin fermata offline_26_hours -- --ignored --nocapture`。这项离线测试在 48 kHz 下生成相当于 26 小时的粉红噪声和周期脉冲，检查脉冲次数、峰值和均方根。它不经过 Windows 音频设备，也不测量整机稳定性。
 
-在隔离的 Wine 测试环境中，用模拟下载和解压工具验证了手动确认、取消、损坏包拒绝、自动更新、备份、重启和配置保留。另用 GitHub 2.1.0 的公开发布数据和便携包检查了版本格式与解压结果。Windows 原生的联网升级链路仍需验证。
+在隔离的 Wine 环境中，已检查「关于与更新」的四个外链目标、键盘操作、返回和更新开关。2.2.0 已通过 Windows 原生 ZIP 解压测试。此前用模拟下载和解压工具验证了手动确认、取消、损坏包拒绝、自动更新、备份、重启和配置保留。另用 GitHub 2.1.0 的公开发布数据和便携包检查了版本格式与解压结果。Windows 原生的联网升级链路仍需验证。
 
 Windows 真机仍需验证以下行为。
 
@@ -90,8 +99,8 @@ cargo build --release --locked
 
 ## English quick start
 
-Upgrade from 2.1.0 or earlier manually once. In Settings or the tray menu, select **Check for updates** to review the version before installing. **Auto-update** is off by default. Enable it to check after 45 seconds and then daily, install newer stable releases and restart automatically. Keepalive pauses briefly during restart. Updates use the system copies of curl and tar, verify the GitHub asset size and SHA-256 and check the executable version. The trust source is the GitHub repository. There is no separate signing key. Keep the app in a writable folder. The old EXE stays alongside the app with a versioned .bak suffix for manual recovery.
+Upgrade from 2.1.0 or earlier manually once. Open **About & updates** from Settings or the tray menu, then select **Check for updates** to review the version before installing. The tray menu also offers a direct shortcut. Use the links to visit the project, releases or issues. **Star on GitHub** opens the repository in your browser, where you can choose to star it. Press Esc to return. **Auto-update** is off by default. Enable it to check after 45 seconds and then daily, install newer stable releases and restart automatically. Keepalive pauses briefly during restart. Updates use the system copies of curl and tar, verify the GitHub asset size and SHA-256 and check the executable version. The trust source is the GitHub repository. There is no separate signing key. Keep the app in a writable folder. The old EXE stays alongside the app with a versioned .bak suffix for manual recovery.
 
-Fermata 2.2.0 shares settings with 2.0.1 and 2.1.0. For the smallest footprint, configure the speaker once, enable Start in tray under Settings and restart. The --minimized flag also skips initial window rendering. At 48 kHz, the default noise table uses 32 KiB and repeats every 0.34 seconds. Higher playback levels can make the repetition audible. Click the device name at the top of any tab to choose an output. Select Pink, White or Sine directly. Use the minus and plus buttons to step through levels, or click the value to open the list. Change appearance and language in Settings. CPU and memory readings refresh only while Diagnostics is visible.
+Fermata 2.2.1 keeps your existing 2.x settings. For the smallest footprint, configure the speaker once, enable Start in tray under Settings and restart. The --minimized flag also skips initial window rendering. At 48 kHz, the default noise table uses 32 KiB and repeats every 0.34 seconds. Higher playback levels can make the repetition audible. Click the device name at the top of any tab to choose an output. Select Pink, White or Sine directly. Use the minus and plus buttons to step through levels, or click the value to open the list. Change appearance and language in Settings. CPU and memory readings refresh only while Diagnostics is visible.
 
 Extract the archive to a permanent folder, exit the previous version, lower your output volume and run Fermata.exe. The first launch plays pink noise at −60 dBFS on the default endpoint. Pin a speaker in the header to avoid following a switch to headphones. Sine tones and periodic pulses can be audible. Fade out uses the output peak meter and falls back to continuous playback if unavailable. Left-click the tray icon to open settings, right-click for quick actions. Disable start at sign-in before moving or deleting the executable. Settings live in %APPDATA%\FermataRust. This unsigned x64 build was tested under Wine with a virtual output. Physical Bluetooth standby and native Windows performance remain unverified.
