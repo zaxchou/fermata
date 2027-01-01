@@ -11,9 +11,9 @@
 **Fermata** は Windows の通知領域で動く軽量ツールです。無音が続くと機器がスリープして、次の通知音や曲の出だしが聞こえないときに役立ちます。選んだ出力にごく小さな音を送り、すぐに再生できる状態を保ちます。
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">Windows x64 版をダウンロード · 275 KiB</a></strong>
-  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">リリースノート</a>
-  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.1/Fermata-2.2.1-win-x64.zip">Windows x64 版をダウンロード · 278 KiB</a></strong>
+  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.1">リリースノート</a>
+  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.1/Fermata-2.2.1-SHA256.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 - **機器ごとに設定。** ピンクノイズ、ホワイトノイズ、正弦波から選び、音量と一緒に保存できます。指定した機器が切断されると再接続を試みます。既定の出力に追従することもできます。
 - **再生時にフェードアウト。** この機能を有効にすると、ほかの音声を検出したときに信号を弱め、静かな状態が 3 秒続くと元に戻します。出力のピーク値だけを読み取り、録音はしません。
 - **通知領域から操作。** サインイン時の自動起動、一時停止と再開、ライト・ダークテーマに対応。アプリの表示言語は英語と簡体字中国語です。
-- **アップデート。** 2.1.0 以前からの初回更新は手動で行ってください。以降は設定画面や通知領域のメニューから **Check for updates** を選べます。**Auto-update** を有効にすると毎日更新を確認し、新しい正式版を自動でインストールして再起動します。初期設定はオフです。
+- **アップデート。** 2.1.0 以前からの初回更新は手動で行ってください。設定画面または通知領域のメニューから **About & updates** を開くと、バージョンと更新の確認や GitHub へのアクセスができます。**Auto-update** を有効にすると毎日更新を確認し、新しい正式版を自動でインストールして再起動します。初期設定はオフです。
 
 ## 対応する機器
 

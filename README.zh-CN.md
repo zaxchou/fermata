@@ -11,9 +11,9 @@
 **Fermata** 是一款轻量的 Windows 托盘工具，适合一段时间没声音就会待机的蓝牙音箱、耳机和 USB DAC。它向你选定的设备发送极低音量的信号，让设备在播放间隙保持唤醒，减少唤醒延迟造成的漏音。
 
 <p align="center">
-  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-win-x64.zip">下载 Windows x64 便携版 · 275 KiB</a></strong>
-  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.0">版本说明</a>
-  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.0/Fermata-2.2.0-SHA256.txt">SHA-256</a>
+  <strong><a href="https://github.com/zaxchou/fermata/releases/download/v2.2.1/Fermata-2.2.1-win-x64.zip">下载 Windows x64 便携版 · 278 KiB</a></strong>
+  · <a href="https://github.com/zaxchou/fermata/releases/tag/v2.2.1">版本说明</a>
+  · <a href="https://github.com/zaxchou/fermata/releases/download/v2.2.1/Fermata-2.2.1-SHA256.txt">SHA-256</a>
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 - **每台设备单独设置。** 可选粉红噪声、白噪声或正弦波，分别保存音箱和耳机的信号与电平。指定设备断开后，程序会等它重新连接。也可以选择跟随系统默认输出。
 - **有声音时自动淡出。** 开启后，检测到其他声音就降低保活信号，安静 3 秒后再恢复。只读取输出峰值，不录音。
 - **随用随停。** 支持登录自启、托盘暂停和继续、明暗主题，应用界面可在简体中文和英文之间切换。
-- **版本更新。** 2.1.0 及更早版本需先手动升级一次。之后可在设置页或托盘菜单选择「检查更新」。开启「自动更新」后每天检查一次，发现新正式版会自动安装并重启。默认关闭。
+- **版本更新。** 2.1.0 及更早版本需先手动升级一次。从设置页或托盘菜单打开「关于与更新」，即可查看版本、检查更新或访问 GitHub。开启「自动更新」后每天检查一次，发现新正式版会自动安装并重启。默认关闭。
 
 ## 我的设备适用吗？
 
